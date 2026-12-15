@@ -21,6 +21,12 @@ class EnsureInternalUser
         if (! $user instanceof UserModel) {
             return problem(403, 'Accès réservé aux utilisateurs internes', 'https://silaris.app/errors/forbidden');
         }
+        // Compte désactivé : le jeton encore en main ne vaut plus rien (401 → le client déconnecte).
+        if (! $user->is_active) {
+            $user->tokens()->delete();
+
+            return problem(401, 'Compte désactivé', 'https://silaris.app/errors/unauthenticated');
+        }
 
         $this->currentUser->set(
             id: $user->id,

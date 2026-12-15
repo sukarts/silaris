@@ -11,6 +11,13 @@ export interface MapPoint {
   reached?: boolean;
 }
 
+/** Infobulle en texte brut : bindTooltip(string) injecte du HTML (libellés saisis par l'utilisateur). */
+function tip(text: string): HTMLElement {
+  const el = document.createElement("span");
+  el.textContent = text;
+  return el;
+}
+
 /**
  * Carte de suivi (Leaflet + fond OpenStreetMap, sans clé d'API).
  *
@@ -70,7 +77,7 @@ export function TrackMap({
           weight: 3,
         })
           .addTo(map)
-          .bindTooltip(`${stop.label ?? "Arrêt"}${reached ? " — atteint" : ""}`, { direction: "top" });
+          .bindTooltip(tip(`${stop.label ?? "Arrêt"}${reached ? " — atteint" : ""}`), { direction: "top" });
       }
 
       if (vehiclePoint) {
@@ -82,7 +89,7 @@ export function TrackMap({
           weight: 3,
         })
           .addTo(map)
-          .bindTooltip(vehicle?.label ?? "Véhicule", { direction: "top", permanent: false });
+          .bindTooltip(tip(vehicle?.label ?? "Véhicule"), { direction: "top", permanent: false });
       }
 
       const bounds = L.latLngBounds(all);
