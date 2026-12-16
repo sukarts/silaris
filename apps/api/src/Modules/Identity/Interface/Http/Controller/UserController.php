@@ -122,6 +122,10 @@ class UserController
                 $user->branches()->sync($data['branch_ids']);
             }
             $user->update(collect($data)->except(['role_ids', 'branch_ids'])->all());
+            // Désactivation : on coupe les sessions ouvertes, pas seulement les prochaines connexions.
+            if (isset($data['is_active']) && ! $data['is_active']) {
+                $user->tokens()->delete();
+            }
         });
         UserModel::forgetPermissionCache($user->id);
 
