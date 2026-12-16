@@ -22,10 +22,10 @@ final readonly class PullTaxes
     public function run(): int
     {
         $client = $this->factory->forCurrentTenant();
-        $taxes = $client->execute('account.tax', 'search_read',
-            [[['type_tax_use', '=', 'sale'], ['active', '=', true]]],
-            ['fields' => ['id', 'name', 'amount']],
-        );
+        $taxes = $client->call('account.tax', 'search_read', [
+            'domain' => [['type_tax_use', '=', 'sale'], ['active', '=', true]],
+            'fields' => ['id', 'name', 'amount'],
+        ]);
 
         $count = 0;
         foreach ((array) $taxes as $tax) {

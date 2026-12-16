@@ -40,10 +40,10 @@ final readonly class PullPaymentStatuses
         }
 
         $client = $this->factory->forCurrentTenant();
-        $moves = $client->execute('account.move', 'search_read',
-            [[['id', 'in', $mappings->keys()->map(fn ($id) => (int) $id)->all()]]],
-            ['fields' => ['id', 'payment_state']],
-        );
+        $moves = $client->call('account.move', 'search_read', [
+            'domain' => [['id', 'in', $mappings->keys()->map(fn ($id) => (int) $id)->all()]],
+            'fields' => ['id', 'payment_state'],
+        ]);
 
         $updated = 0;
         foreach ((array) $moves as $move) {

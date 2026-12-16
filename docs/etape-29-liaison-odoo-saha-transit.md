@@ -1,0 +1,160 @@
+# Étape 29 — Liaison SILARIS ↔ Odoo SAHA TRANSIT
+
+**Statut :** plan validé par Rahim le 15/12/2026 — lot 1 en revue, lot 0 côté SAHA · **Relevé Odoo :** vérifié en lecture seule le 15/12/2026 · **Bascule :** 1er janvier 2027 · **Prérequis :** Étape 20 (intégration Odoo générique)
+
+> Version 2. Remplace le cadrage initial du 15/12/2026 (copie conservée hors dépôt). Les décisions ci-dessous ont été prises par Rahim le 15/12/2026.
+
+---
+
+## 1. Principe
+
+Odoo reste la comptabilité de SAHA : tiers, factures, FNE, paiements, paie. SILARIS devient l'outil des opérations : dossiers, étapes, cotations, demandes d'achat. Chaque information a **un seul maître** ; l'autre outil la reçoit.
+
+| Information | Maître | Sens de la liaison |
+|---|---|---|
+| Clients, prospects, fournisseurs (y compris compagnies maritimes) | Odoo | Odoo → SILARIS |
+| Dossiers de transit (compte analytique Odoo) | SILARIS | SILARIS → Odoo |
+| Étapes et relances des dossiers | SILARIS | SILARIS → Odoo |
+| Cotations | SILARIS | SILARIS → devis dans Ventes Odoo |
+| Demandes d'achat (débours) | SILARIS | SILARIS → bon de commande dans Achats Odoo |
+| Factures clients, numéro, FNE | Odoo | Odoo → SILARIS (lecture) |
+| Factures fournisseurs, paiements, caisse, banque | Odoo | Odoo → SILARIS (lecture) |
+| RH, paie, présences, congés | Odoo | hors liaison |
+
+## 2. Relevé de l'Odoo SAHA (15/12/2026)
+
+- **Instance** : `saha-transit.odoo.com`, Odoo 19 Enterprise en ligne. Société SAHA TRANSIT SARL, plan SYSCOHADA officiel (`l10n_syscohada`), XOF. Aucune taxe active (régime TEE).
+- **Modules** : comptabilité complète (rapports, relances, immobilisations, budgets, lecture automatique des factures fournisseurs, Documents), Ventes et Achats installés mais quasi inutilisés (1 devis, 1 commande), RH complète (paie, présences, congés, 11 employés). Studio non installé ; les champs sur mesure et automatisations passent par le menu technique.
+- **Dossier = compte analytique.** 203 dossiers typés : 121 EXP maritime export, 37 IMP maritime import, 41 TER terrestre (typés import), quelques IMP aérien et terrestre, IMM et VEH isolés. Derniers numéros : IMP2026058, EXP2026086, TER2026064. Plans : 5 maritime, 7 aérien, 9 terrestre, 10 divers.
+- **Champs dossier** : référence BL/booking (verrouillée), BL définitif, type import/export, étape (ouvert, douane, livré, facturé, soldé) et sa date, navire, compagnie, date d'arrivée, date du BAE, n° de déclaration, conteneurs (modèle `x_saha_conteneur` : numéro, plomb, type) et documents (`x_saha_document`), tous deux vides ; synthèse calculée chaque nuit (produits, charges, marge, restes client et fournisseur).
+- **Étapes** : renseignées sur 3 dossiers sur 203. Le suivi par étape n'est pas tenu dans Odoo.
+- **Factures clients** : 226 en 2026, 203 rattachées à un dossier. Numérotation Odoo `FAC N°23 316 E0100/000456`, avoirs `RFVTE/2026/…`. Lignes sans article : débours en 4711xx, honoraires en 706100, analytique du dossier à 100 %.
+- **Achats** : 1 131 pièces fournisseurs en 2026, 879 rattachées à un dossier. **Caisse** : 1 182 sorties de débours en 2026 (≈ 88 M FCFA), 1 160 rattachées à un dossier, presque toutes sans fournisseur (SYDAM, commissions de facilitation…). Aucun paiement Odoo saisi : le lettrage passe par les relevés (9 banques, Wave, caisse).
+- **Tiers** : 159 clients et fournisseurs, nom préfixé d'un code à 3 chiffres (max 096), 13 à la fois clients et fournisseurs ; fiches quasi vides (2 e-mails sur 62 clients, aucun NCC client).
+- **Automatisations** :
+  - action 837 sur les dossiers : nom unique, référence BL normalisée et verrouillée sauf pour les utilisateurs 2 (Rahim) et 8 (gérante) ;
+  - action 838 sur les factures, **à la validation seulement** : rattache le dossier depuis l'analytique, refuse depuis le 01/12/2026 une facture client sans dossier ou sans BL ;
+  - tâches quotidiennes : relance par étape (créateur du dossier + administrateurs, 5 jours ouvrés), synthèse chiffrée, suivi des avances sur salaire.
+- **FNE** : aucun module FNE disponible sur l'instance, même non installé. Certification faite aujourd'hui à la main sur la plateforme FNE.
+- **API** : l'accès API est autorisé par l'abonnement (confirmé par Rahim). L'ancienne API `/jsonrpc` utilisée par SILARIS est retirée d'Odoo en ligne à la version 21.1 (hiver 2027) ; la nouvelle API JSON-2 (`/json/2/…`, clé API en en-tête) répond sur l'instance.
+
+## 3. Décisions (15/12/2026)
+
+| # | Décision |
+|---|---|
+| D1 | SILARIS crée les dossiers et les déverse dans Odoo. Création manuelle de dossiers bloquée dans Odoo après la bascule. |
+| D2 | Clients, prospects et fournisseurs se créent dans Odoo et descendent dans SILARIS. Les prospects sont créés dans Odoo avant d'être cotés. |
+| D3 | Les cotations SILARIS deviennent des devis dans Ventes Odoo ; le devis est confirmé automatiquement quand le client accepte. |
+| D4 | Les demandes d'achat SILARIS deviennent des bons de commande Odoo, validés par la gérante et le responsable financier. |
+| D5 | La certification FNE est branchée entre la plateforme FNE et Odoo par SAHA ; SILARIS n'intervient pas (module FNE SILARIS désactivé pour SAHA). |
+| D6 | Le compte technique SILARIS peut corriger la référence BL dans Odoo. |
+| D7 | Les 203 dossiers existants sont repris une fois dans SILARIS. |
+| D8 | SILARIS reprend les relances par étape ; la relance Odoo est coupée à la bascule. |
+| D9 | Bascule le 1er janvier 2027. |
+| D10 | Débours payés en caisse : l'agent fait une demande de décaissement dans SILARIS sur le dossier ; une fois validée par **la gérante**, SILARIS prépare l'écriture de caisse en brouillon dans Odoo et la caissière la valide au paiement. Au-delà de **500 000 FCFA** par demande, le débours passe obligatoirement par un bon de commande (D4). En 2026, ce plafond aurait laissé 98 % des sorties de caisse sur débours (84 % du montant) dans le circuit de caisse. |
+| D11 | Les débours estimés figurent sur le devis tels que cotés ; le devis n'est jamais modifié. À la facturation, chaque ligne de débours reste ajustable avant validation de la facture. |
+
+Aucune question ouverte.
+## 4. Temps 1 — en service au 1er janvier 2027
+
+Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse continuent dans Odoo comme aujourd'hui.
+
+### Lot 0 — Prérequis Odoo (SAHA / Rahim)
+1. Demander à Odoo une **copie de test** de la base (duplication depuis odoo.com) ; toute la recette s'y fait, jamais en production.
+2. Créer l'utilisateur technique `silaris-sync` (droits Comptabilité, Ventes, Achats, Analytique, pas administrateur) et sa **clé API**. Rahim saisit la clé lui-même dans **Paramètres › Odoo** de SILARIS ; elle ne transite ni par le dépôt ni par une conversation. Odoo limite une clé à **trois mois** : noter son échéance.
+3. Créer trois étiquettes de contact : **Client**, **Prospect**, **Fournisseur**, posées à la création de chaque fiche. Une fiche neuve n'a pas encore de rang client ou fournisseur dans Odoo : l'étiquette dit à SILARIS ce qu'elle est.
+4. Sur la copie de test puis en production, avec accord explicite à chaque modification :
+   - action 837 : ajouter l'utilisateur technique aux administrateurs (D6) ; refuser à partir du 01/01/2027 la création d'un dossier par un autre utilisateur que le compte technique (D1) ;
+   - automatisation « webhook » sur `res.partner` (création, modification) vers l'adresse SILARIS, avec jeton secret ;
+   - désactivation de la relance par étape le 01/01/2027 (D8).
+
+### Lot 1 — Socle technique SILARIS
+- Nouveau client Odoo sur l'**API JSON-2** (clé API en en-tête), Odoo 19 et suivants. L'ancien client `/jsonrpc` est retiré. Seules les lectures sont retentées : une création rejouée après un délai dépassé ferait un doublon.
+- Adresse Odoo limitée aux domaines `https://*.odoo.com`, et redirections jamais suivies : n'importe qui peut ouvrir une base `*.odoo.com` et y poser une redirection vers une adresse interne (corrige le risque SSRF M3 relevé à la revue de sécurité).
+- Écran **Paramètres › Odoo** : état de la liaison et saisie de l'adresse, de la base, de l'utilisateur et de la clé, testée avant enregistrement. La clé n'est jamais réaffichée.
+- Tâche d'envoi des tiers vers Odoo supprimée (jamais branchée, contraire à D2).
+- Les paramètres du tenant SAHA (`odoo_connections.entity_config` : plans analytiques par mode, correspondance des étapes, étiquettes) arrivent avec les lots 2 et 3 qui les lisent.
+
+### Lot 2 — Tiers Odoo → SILARIS
+- Point d'entrée webhook : SILARIS vérifie le jeton, **ignore le contenu reçu** et relit la fiche par l'API. Rattrapage horaire par le `odoo:sync` existant.
+- Règles : code = 3 chiffres en tête du nom, nom = reste ; NCC = `vat` ; rôle d'après l'étiquette (repli sur les rangs client/fournisseur pour la reprise) ; fiche archivée dans Odoo = inactive dans SILARIS.
+- Dans SILARIS, pour SAHA, code, nom, NCC et adresse deviennent non modifiables, et la création de tiers est fermée. SILARIS garde ses données opérationnelles : contacts de notification, comptes portail, type de fournisseur, code compagnie pour le suivi conteneurs.
+- Les 13 tiers clients et fournisseurs à la fois : un tiers SILARIS unique utilisable dans les deux rôles (évolution du modèle CRM, sans décision métier).
+
+### Lot 3 — Dossiers SILARIS → Odoo
+- **Numérotation** : format `{DIRECTION}{YEAR}{SEQ:3}` ; maritime et aérien → IMP/EXP selon le sens ; **terrestre → TER** quel que soit le sens (évolution de `SequenceReferenceGenerator`, paramètre tenant). Séries 2027 à 001.
+- **Création** à l'ouverture du dossier (`ShipmentCreated`) : compte analytique avec numéro, client, plan, type, compagnie, navire, libellé résumé.
+- **Mises à jour** (`WorkflowStepAdvanced`, BL/booking, déclaration, BAE, conteneurs, `ShipmentClosed`) : référence BL, BL définitif, étape et date d'étape, déclaration, date BAE, conteneurs et plombs dans `x_saha_conteneur`.
+- Idempotence par `odoo_entity_maps` (type `shipment`) ; refus Odoo (doublon de numéro, BL verrouillé) → file d'erreurs avec message lisible.
+
+### Lot 4 — Reprise
+- Commande d'import en **simulation** d'abord, avec rapport d'anomalies : tiers sans code (ex. « CMA CGM », « KEKOURA DIALLO »), doublons, dossiers sans client.
+- Ordre : tiers (159), puis dossiers (203) reliés à leur fiche Odoo sans re-création.
+- Statut des dossiers repris : l'étape Odoo étant vide, un dossier est repris **clos** s'il a au moins une facture et plus de reste à encaisser, **ouvert** sinon. Règle à confirmer sur le rapport de simulation.
+
+### Lot 5 — Relances SILARIS
+- Tâche quotidienne : dossier resté 5 jours ouvrés à la même étape → notification à l'agent du dossier, administrateurs en copie. Délai paramétrable.
+
+### Lot 6 — Supervision, recette, bascule
+- Échéance de la clé API saisie avec la clé ; rappel aux administrateurs 15 jours avant, puis alerte si la liaison tombe.
+- Écran « Liaison Odoo » : santé, erreurs en attente, derniers échanges (l'API `/v1/odoo/status` existe).
+- Recette complète sur la copie de test : création de client dans Odoo → visible dans SILARIS ; dossier ouvert dans SILARIS → compte analytique dans Odoo → facture Odoo validée sur ce dossier.
+- Bascule le 31/12 : import final, activation des automatisations Odoo, blocage des dossiers manuels au 01/01.
+
+| Lot | Charge |
+|---|---|
+| 0 | ½ j avec Rahim + délai Odoo pour la copie |
+| 1 | 1,5 j |
+| 2 | 2 j |
+| 3 | 2 j |
+| 4 | 1,5 j |
+| 5 | ½ j |
+| 6 | 1 j + recette SAHA |
+| **Total** | **≈ 9 jours** |
+
+Le calendrier tient si la copie de test et la clé API sont disponibles avant le 18/12. Sinon, repli : le temps 1 démarre mi-janvier avec la reprise des dossiers ouverts.
+
+## 5. Temps 2 — janvier 2027
+
+- **Catalogue d'articles Odoo** (prérequis) : devis et bons de commande exigent un article par ligne. Les 122 articles actuels sont des libellés de dépenses. Nouveau catalogue : honoraires (706100) et un article par nature de débours (sous-comptes 4711xx), chacun relié à un code de service SILARIS.
+- **Cotation → devis** : à l'envoi de la cotation, devis Odoo sur la fiche client ou prospect. À l'acceptation (D3) : SILARIS ouvre le dossier, le déverse, pose l'analytique du dossier sur chaque ligne du devis et le confirme.
+- **Demande d'achat → bon de commande** : demande de prix Odoo avec fournisseur, article, montant et analytique du dossier. Validation native Odoo en deux temps : le responsable financier confirme, la gérante approuve (D4). SILARIS récupère le statut (validée, refusée) pour l'agent. Le module Dépenses SILARIS porte ces demandes : ses statuts enregistrée → validée → payée correspondent au circuit.
+- **Demande de décaissement (D10)** : sous le plafond, demande sur le dossier dans SILARIS, validation par la gérante dans SILARIS, puis écriture de caisse en brouillon dans le journal CAISSE d'Odoo (compte 4711xx de la nature du débours, analytique du dossier) ; la caissière la valide en payant et SILARIS récupère le statut. Au-delà du plafond, SILARIS refuse la demande de caisse et propose une demande d'achat.
+- **Remontées vers SILARIS** : numéro de facture Odoo, numéro FNE (champ défini par le connecteur FNE de SAHA), statut de paiement, reste dû, synthèse par dossier (produits, charges, marge).
+- **Facturation (D11)** : la facture est créée en brouillon dans Odoo depuis la commande client, donc aux montants du devis. La comptable ajuste chaque ligne de débours avant de la valider : un brouillon Odoo est modifiable nativement, et l'action 838 ne contrôle qu'à la validation. Le réel du dossier se lit dans Odoo, sur les écritures analytiques du dossier (factures fournisseurs et sorties de caisse). Aucun développement pour l'ajustement.
+- **À tester sur la copie** : la reprise automatique des factures fournisseurs sur la commande client (« refacturer au coût »), qui pré-remplirait la facture au coût réel, toujours ajustable. Sous Odoo 19 sans le module Projet, son déclenchement n'est pas garanti ; à défaut, l'ajustement manuel ci-dessus suffit.
+- Charge estimée : ≈ 12 jours avec les demandes de décaissement.
+
+## 6. Correspondances
+
+| SILARIS | Odoo SAHA | Règle |
+|---|---|---|
+| `parties.code` / `name` | `res.partner.name` | `"097 NOM"` → code 097, nom NOM |
+| `parties.tax_id` | `res.partner.vat` | |
+| `parties.type` | étiquette Client / Prospect / Fournisseur | repli sur `customer_rank` / `supplier_rank` à la reprise |
+| `shipments.reference` | `account.analytic.account.name` | unique (837) |
+| `shipments.mode` | `plan_id` | maritime 5, aérien 7, terrestre 9, autre 10 |
+| `shipments.direction` | `x_type_dossier` | import / export (TER typés import) |
+| `shipments.client_id` | `partner_id` | via `odoo_entity_maps` |
+| `bookings.booking_number`, `bills_of_lading.number` | `x_ref_transport` | booking puis BL ; export : `x_bl_definitif` |
+| `bookings.carrier_id` | `x_compagnie_id` | compagnie = fournisseur Odoo |
+| étape de workflow | `x_etape`, `x_date_etape` | table par tenant : étapes SILARIS → ouvert / douane / livré ; clôture → soldé |
+| déclaration en douane | `x_num_declaration`, `x_date_bae` | |
+| `container_assignments` | `x_saha_conteneur` | numéro, plomb (`seal_number`), type (`size_type`) |
+
+## 7. Risques
+
+- **Champs et automatisations Odoo modifiables par l'interface** : un renommage casse la liaison. Geler les champs `x_`, les actions 837/838 et les étiquettes ; tout changement passe par Rahim.
+- **Mises à jour Odoo en ligne** : la liaison repose sur l'API JSON-2, pérenne ; test de non-régression sur la copie à chaque montée de version.
+- **Calendrier** : 11 jours ouvrés avant la bascule, période de fêtes.
+- **Transition** : tout dossier créé à la main dans Odoo entre la reprise et le 01/01 doit être repris avant le blocage.
+- **Clé API limitée à trois mois** par Odoo : sans renouvellement, la liaison s'arrête. Rappel prévu au lot 6.
+- **Webhook** : jeton secret par tenant, contenu ignoré et relu par l'API, limitation de débit.
+
+## 8. Hors périmètre
+
+FNE (D5), RH et paie, saisie des factures fournisseurs, trésorerie et rapprochements bancaires, module Projet.
+
+---
+
+*Fin du plan. Prochaine étape : lot 0 côté SAHA (copie de test, utilisateur technique, clé API), puis lot 2.*

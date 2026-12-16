@@ -508,10 +508,104 @@ function BranchesTab({ company, canCreate }: { company: Company; canCreate: bool
   );
 }
 
+interface OdooConnection {
+  base_url: string;
+  database: string;
+  username: string;
+  health_status: "unknown" | "healthy" | "degraded" | "down";
+  last_healthcheck_at: string | null;
+}
+
+const odooHealth = { unknown: "Jamais vérifiée", healthy: "Connectée", degraded: "Dégradée", down: "Injoignable" };
+
+function OdooTab({ canConfigure }: { canConfigure: boolean }) {
+  const { data } = useQuery({
+    queryKey: ["odoo-status"],
+    queryFn: async () => ((await rawApi.GET("/v1/odoo/status")).data as { connection: OdooConnection | null }).connection,
+  });
+  if (data === undefined) return <p className="py-8 text-center text-ink-3">Chargement…</p>;
+
+  return (
+    <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
+      <div className="flex items-center gap-3 pb-1">
+        <h2 className="text-sm font-bold">Liaison Odoo</h2>
+        {data && (
+          <span className="ml-auto text-[12px] text-ink-2">
+            {odooHealth[data.health_status]}
+            {data.last_healthcheck_at && ` · vérifiée le ${new Date(data.last_healthcheck_at).toLocaleString("fr-FR")}`}
+          </span>
+        )}
+      </div>
+      <p className="pb-4 text-xs text-ink-3">
+        SILARIS échange avec votre base Odoo au nom d&apos;un utilisateur Odoo dédié, avec sa clé API. Odoo limite une clé à
+        trois mois : créez la suivante avant l&apos;échéance et saisissez-la ici.
+      </p>
+      {/* La clé n'est jamais renvoyée par l'API : le formulaire repart de la connexion enregistrée. */}
+      <OdooForm key={data?.base_url ?? "new"} initial={data} canConfigure={canConfigure} />
+    </section>
+  );
+}
+
+function OdooForm({ initial, canConfigure }: { initial: OdooConnection | null; canConfigure: boolean }) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState({
+    base_url: initial?.base_url ?? "", database: initial?.database ?? "", username: initial?.username ?? "", api_key: "",
+  });
+  const [message, setMessage] = useState<string | null>(null);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await rawApi.PUT("/v1/odoo/config", { body: form });
+      if (error) throw new Error(problemMessage(error));
+      return data as { healthy: boolean };
+    },
+    onSuccess: ({ healthy }) => {
+      setForm((f) => ({ ...f, api_key: "" }));
+      setMessage(healthy ? "Connexion établie." : "Enregistrée, mais Odoo refuse la connexion : vérifiez l'adresse, la base et la clé.");
+      queryClient.invalidateQueries({ queryKey: ["odoo-status"] });
+    },
+    onError: (e) => setMessage(e.message),
+  });
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Adresse">
+          <input required value={form.base_url} disabled={!canConfigure} placeholder="https://nom.odoo.com"
+            onChange={(e) => setForm({ ...form, base_url: e.target.value })} className={`${inputClass} mono`} />
+        </Field>
+        <Field label="Base de données">
+          <input required maxLength={128} value={form.database} disabled={!canConfigure}
+            onChange={(e) => setForm({ ...form, database: e.target.value })} className={`${inputClass} mono`} />
+        </Field>
+        <Field label="Utilisateur Odoo">
+          <input required maxLength={128} value={form.username} disabled={!canConfigure} placeholder="silaris-sync"
+            onChange={(e) => setForm({ ...form, username: e.target.value })} className={inputClass} />
+        </Field>
+        <Field label="Clé API">
+          <input required type="password" autoComplete="off" maxLength={256} value={form.api_key} disabled={!canConfigure}
+            placeholder={initial ? "Ressaisir la clé pour enregistrer" : "Clé créée dans Odoo"}
+            onChange={(e) => setForm({ ...form, api_key: e.target.value })} className={`${inputClass} mono`} />
+        </Field>
+      </div>
+      {message && <p className="text-[12px] text-ink-2" role="status">{message}</p>}
+      {canConfigure && (
+        <div>
+          <button type="submit" disabled={save.isPending} className={buttonPrimary}>
+            {save.isPending ? "Vérification…" : "Enregistrer et tester"}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 export default function SettingsPage() {
   const canUpdate = useCan("companies.update");
   const canCreateBranch = useCan("branches.create");
-  const [tab, setTab] = useState<"company" | "branches">("company");
+  const canReadOdoo = useCan("odoo.read");
+  const canConfigureOdoo = useCan("odoo.configure");
+  const [tab, setTab] = useState<"company" | "branches" | "odoo">("company");
 
   const { data: companies } = useQuery({
     queryKey: ["companies"],
@@ -532,7 +626,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex gap-2">
-        {([["company", "Société"], ["branches", "Agences"]] as const).map(([key, label]) => (
+        {([["company", "Société"], ["branches", "Agences"], ...(canReadOdoo ? [["odoo", "Odoo"]] as const : [])] as const).map(([key, label]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -545,11 +639,9 @@ export default function SettingsPage() {
         ))}
       </div>
 
-      {tab === "company" ? (
-        <CompanyTab company={company} canUpdate={canUpdate} />
-      ) : (
-        <BranchesTab company={company} canCreate={canCreateBranch} />
-      )}
+      {tab === "company" && <CompanyTab company={company} canUpdate={canUpdate} />}
+      {tab === "branches" && <BranchesTab company={company} canCreate={canCreateBranch} />}
+      {tab === "odoo" && <OdooTab canConfigure={canConfigureOdoo} />}
     </div>
   );
 }
