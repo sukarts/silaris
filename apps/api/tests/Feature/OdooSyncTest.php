@@ -56,7 +56,7 @@ function seedOdooFixture(): array
 
     DB::table('odoo_connections')->insert([
         'id' => (string) Str::uuid7(), 'tenant_id' => $tenantId,
-        'base_url' => 'https://odoo.test', 'database' => 'testdb', 'username' => 'sync@silaris.app',
+        'base_url' => 'https://saha.odoo.com', 'database' => 'testdb', 'username' => 'sync@silaris.app',
         'api_key' => Crypt::encryptString('secret-key'), 'is_active' => true,
         'created_at' => now(), 'updated_at' => now(),
     ]);
@@ -80,9 +80,9 @@ it('pousse une facture validée vers Odoo par l API JSON-2 (client créé à la 
     [$tenantId, $partyId, $invoiceId] = seedOdooFixture();
 
     Http::fake([
-        'odoo.test/json/2/res.partner/create' => Http::response([501]),
-        'odoo.test/json/2/res.currency/search' => Http::response([44]),
-        'odoo.test/json/2/account.move/create' => Http::response([9001]),
+        'saha.odoo.com/json/2/res.partner/create' => Http::response([501]),
+        'saha.odoo.com/json/2/res.currency/search' => Http::response([44]),
+        'saha.odoo.com/json/2/account.move/create' => Http::response([9001]),
     ]);
 
     runInvoicePush($tenantId, $invoiceId);
@@ -96,7 +96,7 @@ it('pousse une facture validée vers Odoo par l API JSON-2 (client créé à la 
         ->and(DB::table('odoo_sync_logs')->where('entity_type', 'invoice')->where('status', 'success')->count())->toBe(1);
 
     // Clé en bearer, base nommée, paramètres nommés : account.move reçoit sa liste de valeurs.
-    Http::assertSent(fn (Request $request) => $request->url() === 'https://odoo.test/json/2/account.move/create'
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://saha.odoo.com/json/2/account.move/create'
         && $request->hasHeader('Authorization', 'bearer secret-key')
         && $request->hasHeader('X-Odoo-Database', 'testdb')
         && $request['vals_list'][0]['move_type'] === 'out_invoice'
@@ -107,7 +107,7 @@ it('pousse une facture validée vers Odoo par l API JSON-2 (client créé à la 
 it('marque l export en échec sur dead letter d une erreur métier Odoo', function (): void {
     [$tenantId, , $invoiceId] = seedOdooFixture();
 
-    Http::fake(['odoo.test/json/2/res.partner/create' => odooError('Champ requis manquant', 422)]);
+    Http::fake(['saha.odoo.com/json/2/res.partner/create' => odooError('Champ requis manquant', 422)]);
 
     try {
         runInvoicePush($tenantId, $invoiceId);
@@ -123,11 +123,11 @@ it('marque l export en échec sur dead letter d une erreur métier Odoo', functi
 });
 
 it('distingue une clé refusée (liaison coupée) d une erreur métier', function (): void {
-    $client = new OdooClient('https://odoo.test', 'testdb', 'expired-key');
+    $client = new OdooClient('https://saha.odoo.com', 'testdb', 'expired-key');
 
     Http::fake([
-        'odoo.test/json/2/res.users/context_get' => odooError('Invalid apikey', 401),
-        'odoo.test/json/2/res.partner/write' => odooError('Accès refusé', 403),
+        'saha.odoo.com/json/2/res.users/context_get' => odooError('Invalid apikey', 401),
+        'saha.odoo.com/json/2/res.partner/write' => odooError('Accès refusé', 403),
     ]);
 
     expect($client->healthcheck())->toBeFalse()
@@ -136,10 +136,19 @@ it('distingue une clé refusée (liaison coupée) d une erreur métier', functio
 });
 
 it('ne suit pas une redirection renvoyée par Odoo', function (): void {
-    Http::fake(['odoo.test/json/2/res.users/context_get' => Http::response('', 301, ['Location' => 'http://169.254.169.254/latest/meta-data'])]);
+    Http::fake(['saha.odoo.com/json/2/res.users/context_get' => Http::response('', 301, ['Location' => 'http://169.254.169.254/latest/meta-data'])]);
 
-    expect((new OdooClient('https://odoo.test', 'testdb', 'k'))->healthcheck())->toBeFalse();
+    expect((new OdooClient('https://saha.odoo.com', 'testdb', 'k'))->healthcheck())->toBeFalse();
     Http::assertSentCount(1);
+});
+
+it('refuse d appeler un hôte qui mène à une adresse interne', function (): void {
+    Http::fake();
+    $client = new OdooClient('https://localhost', 'db', 'k');
+
+    expect(fn () => $client->call('res.users', 'context_get'))->toThrow(OdooUnavailable::class, 'mène à une adresse interne')
+        ->and($client->healthcheck())->toBeFalse();
+    Http::assertNothingSent();
 });
 
 it('rapatrie les statuts de paiement depuis Odoo (Odoo maître)', function (): void {
@@ -151,7 +160,7 @@ it('rapatrie les statuts de paiement depuis Odoo (Odoo maître)', function (): v
         'odoo_model' => 'account.move', 'odoo_id' => 9001, 'created_at' => now(), 'updated_at' => now(),
     ]);
 
-    Http::fake(['odoo.test/json/2/account.move/search_read' => Http::response([['id' => 9001, 'payment_state' => 'paid']])]);
+    Http::fake(['saha.odoo.com/json/2/account.move/search_read' => Http::response([['id' => 9001, 'payment_state' => 'paid']])]);
 
     $updated = app(PullPaymentStatuses::class)->run();
 
@@ -159,18 +168,31 @@ it('rapatrie les statuts de paiement depuis Odoo (Odoo maître)', function (): v
         ->and(DB::table('invoices')->where('id', $invoiceId)->value('payment_status'))->toBe('paid');
 });
 
-it('n accepte qu une adresse Odoo en ligne pour la connexion (pas d adresse interne)', function (): void {
+it('n accepte qu une adresse Odoo en ligne ou un domaine client admis (pas d adresse interne)', function (): void {
     $ids = seedCore();
     $token = tokenFor($ids['user_admin']);
+    // localhost : résolu par /etc/hosts sur toute machine, sans appel DNS.
+    config(['accounting.odoo_extra_hosts' => ['localhost']]);
     Http::fake(['saha-test.odoo.com/json/2/res.users/context_get' => Http::response(['lang' => 'fr_FR', 'uid' => 12])]);
 
-    foreach (['http://169.254.169.254', 'https://odoo.test', 'https://evilodoo.com', 'https://x.odoo.com.evil.io', 'http://saha.odoo.com'] as $url) {
+    foreach ([
+        'http://169.254.169.254', 'https://odoo.test', 'https://evilodoo.com', 'https://x.odoo.com.evil.io', 'http://saha.odoo.com',
+        'https://autre.localhost', 'https://localhost.evil.io', 'http://localhost',
+    ] as $url) {
         $this->withToken($token)->putJson('/api/v1/odoo/config', [
             'base_url' => $url, 'database' => 'saha', 'username' => 'silaris-sync', 'api_key' => 'k',
-        ])->assertUnprocessable()->assertJsonPath('errors.base_url.0', "L'adresse doit être celle d'une base Odoo en ligne, de la forme https://nom.odoo.com.");
+        ])->assertUnprocessable()->assertJsonPath('errors.base_url.0', "L'adresse doit être celle d'une base Odoo en ligne (https://nom.odoo.com) ou un domaine admis par SILARIS.");
         freshAuth();
     }
     Http::assertNothingSent();
+
+    // Domaine client admis par configuration : il passe la validation, mais mène à une adresse
+    // interne, donc refusé avant tout appel.
+    $this->withToken($token)->putJson('/api/v1/odoo/config', [
+        'base_url' => 'https://localhost', 'database' => 'client', 'username' => 'silaris-sync', 'api_key' => 'k',
+    ])->assertAccepted()->assertJson(['configured' => true, 'healthy' => false]);
+    Http::assertNothingSent();
+    freshAuth();
 
     $this->withToken($token)->putJson('/api/v1/odoo/config', [
         'base_url' => 'https://saha-test.odoo.com/', 'database' => 'saha-test', 'username' => 'silaris-sync', 'api_key' => 'cle-test',

@@ -25,11 +25,17 @@ final class OdooClient
         private readonly string $apiKey,
     ) {}
 
+    /** @var list<string>|null Entrées CURLOPT_RESOLVE du domaine, une fois vérifié. */
+    private ?array $pinned = null;
+
     /** @param array<string, mixed> $params */
     public function call(string $model, string $method, array $params = []): mixed
     {
+        $pinned = $this->pinPublicHost();
+
         try {
             $response = Http::timeout(30)
+                ->when($pinned !== [], fn ($http) => $http->withOptions(['curl' => [CURLOPT_RESOLVE => $pinned]]))
                 ->retry(in_array($method, self::READS, true) ? 3 : 1, 1000, fn (?Throwable $e): bool => $e instanceof ConnectionException
                     || ($e instanceof RequestException && $e->response->serverError()), throw: false)
                 // N'importe qui peut ouvrir une base *.odoo.com et y poser une redirection vers une
@@ -70,6 +76,33 @@ final class OdooClient
     public function write(string $model, int $id, array $vals): void
     {
         $this->call($model, 'write', ['ids' => [$id], 'vals' => $vals]);
+    }
+
+    /**
+     * Un domaine client (odoo.sahatransit.com…) suit le DNS du client, pas celui d'Odoo : il ne doit
+     * jamais mener à une adresse interne. Résolu une fois, contrôlé, puis imposé à cURL, pour qu'un DNS
+     * modifié entre le contrôle et l'appel ne serve à rien. IPv4 seulement : un domaine sans adresse
+     * IPv4 est refusé. Les *.odoo.com, dont Odoo tient le DNS, passent tels quels.
+     *
+     * @return list<string>
+     */
+    private function pinPublicHost(): array
+    {
+        $host = (string) parse_url($this->baseUrl, PHP_URL_HOST);
+        if ($this->pinned !== null || str_ends_with($host, '.odoo.com')) {
+            return $this->pinned ??= [];
+        }
+
+        $ips = gethostbynamel($host) ?: throw new OdooUnavailable("Odoo injoignable : {$host} ne se résout pas.");
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                throw new OdooUnavailable("Adresse Odoo refusée : {$host} mène à une adresse interne.");
+            }
+        }
+
+        $port = parse_url($this->baseUrl, PHP_URL_PORT) ?? 443;
+
+        return $this->pinned = ["{$host}:{$port}:".implode(',', $ips)];
     }
 
     public function healthcheck(): bool

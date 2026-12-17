@@ -6018,7 +6018,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Le serveur appelle cette adresse : seule l'offre Odoo (en ligne, Odoo.sh) est admise, jamais une adresse interne. */
+                    /** @description Le serveur appelle cette adresse : l'offre Odoo (en ligne, Odoo.sh) ou un domaine client admis, jamais une adresse interne. */
                     base_url: string;
                     database: string;
                     username: string;

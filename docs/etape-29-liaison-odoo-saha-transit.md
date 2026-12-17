@@ -1,6 +1,6 @@
 # Étape 29 — Liaison SILARIS ↔ Odoo SAHA TRANSIT
 
-**Statut :** plan validé par Rahim le 15/12/2026 — lot 1 en revue, lot 0 côté SAHA · **Relevé Odoo :** vérifié en lecture seule le 15/12/2026 · **Bascule :** 1er janvier 2027 · **Prérequis :** Étape 20 (intégration Odoo générique)
+**Statut :** plan validé par Rahim le 15/12/2026, complété le 16/12/2026 (hébergement Odoo.sh acquis) — lot 1 en revue, lot 0 côté SAHA · **Relevé Odoo :** vérifié en lecture seule le 15/12/2026 · **Bascule :** 1er janvier 2027 · **Prérequis :** Étape 20 (intégration Odoo générique)
 
 > Version 2. Remplace le cadrage initial du 15/12/2026 (copie conservée hors dépôt). Les décisions ci-dessous ont été prises par Rahim le 15/12/2026.
 
@@ -23,7 +23,7 @@ Odoo reste la comptabilité de SAHA : tiers, factures, FNE, paiements, paie. SIL
 
 ## 2. Relevé de l'Odoo SAHA (15/12/2026)
 
-- **Instance** : `saha-transit.odoo.com`, Odoo 19 Enterprise en ligne. Société SAHA TRANSIT SARL, plan SYSCOHADA officiel (`l10n_syscohada`), XOF. Aucune taxe active (régime TEE).
+- **Instance** : `saha-transit.odoo.com`, Odoo 19 Enterprise en ligne, **en cours de transfert vers Odoo.sh** (abonnement Odoo.sh acquis le 16/12/2026 : le connecteur FNE DGI est un module Python, impossible à installer sur Odoo en ligne). Après transfert, l'adresse de la base change et la copie de test devient une branche de staging Odoo.sh. Société SAHA TRANSIT SARL, plan SYSCOHADA officiel (`l10n_syscohada`), XOF. Aucune taxe active (régime TEE).
 - **Modules** : comptabilité complète (rapports, relances, immobilisations, budgets, lecture automatique des factures fournisseurs, Documents), Ventes et Achats installés mais quasi inutilisés (1 devis, 1 commande), RH complète (paie, présences, congés, 11 employés). Studio non installé ; les champs sur mesure et automatisations passent par le menu technique.
 - **Dossier = compte analytique.** 203 dossiers typés : 121 EXP maritime export, 37 IMP maritime import, 41 TER terrestre (typés import), quelques IMP aérien et terrestre, IMM et VEH isolés. Derniers numéros : IMP2026058, EXP2026086, TER2026064. Plans : 5 maritime, 7 aérien, 9 terrestre, 10 divers.
 - **Champs dossier** : référence BL/booking (verrouillée), BL définitif, type import/export, étape (ouvert, douane, livré, facturé, soldé) et sa date, navire, compagnie, date d'arrivée, date du BAE, n° de déclaration, conteneurs (modèle `x_saha_conteneur` : numéro, plomb, type) et documents (`x_saha_document`), tous deux vides ; synthèse calculée chaque nuit (produits, charges, marge, restes client et fournisseur).
@@ -36,7 +36,7 @@ Odoo reste la comptabilité de SAHA : tiers, factures, FNE, paiements, paie. SIL
   - action 838 sur les factures, **à la validation seulement** : rattache le dossier depuis l'analytique, refuse depuis le 01/12/2026 une facture client sans dossier ou sans BL ;
   - tâches quotidiennes : relance par étape (créateur du dossier + administrateurs, 5 jours ouvrés), synthèse chiffrée, suivi des avances sur salaire.
 - **FNE** : aucun module FNE disponible sur l'instance, même non installé. Certification faite aujourd'hui à la main sur la plateforme FNE.
-- **API** : l'accès API est autorisé par l'abonnement (confirmé par Rahim). L'ancienne API `/jsonrpc` utilisée par SILARIS est retirée d'Odoo en ligne à la version 21.1 (hiver 2027) ; la nouvelle API JSON-2 (`/json/2/…`, clé API en en-tête) répond sur l'instance.
+- **API** : l'accès API est autorisé par l'abonnement (confirmé par Rahim). L'ancienne API `/jsonrpc` utilisée par SILARIS est retirée d'Odoo en ligne à la version 21.1 (hiver 2027) ; la nouvelle API JSON-2 (`/json/2/…`, clé API en en-tête) répond sur l'instance. Sur Odoo.sh 19.0 les deux API sont disponibles ; SILARIS reste sur JSON-2. L'adresse Odoo du tenant SAHA sera celle du projet Odoo.sh (`https://<projet>.odoo.com` ou domaine propre), à saisir dans Paramètres › Odoo après le transfert.
 
 ## 3. Décisions (15/12/2026)
 
@@ -51,6 +51,7 @@ Odoo reste la comptabilité de SAHA : tiers, factures, FNE, paiements, paie. SIL
 | D7 | Les 203 dossiers existants sont repris une fois dans SILARIS. |
 | D8 | SILARIS reprend les relances par étape ; la relance Odoo est coupée à la bascule. |
 | D9 | Bascule le 1er janvier 2027. |
+| D12 | **(16/12/2026)** La base Odoo est transférée d'Odoo en ligne vers **Odoo.sh** avant la bascule, pour y installer le connecteur FNE (D5). Le transfert précède le lot 0 : utilisateur technique, clé API, étiquettes et automatisations sont créés une seule fois, sur Odoo.sh. La base en ligne est supprimée après transfert (une seule base vivante). |
 | D10 | Débours payés en caisse : l'agent fait une demande de décaissement dans SILARIS sur le dossier ; une fois validée par **la gérante**, SILARIS prépare l'écriture de caisse en brouillon dans Odoo et la caissière la valide au paiement. Au-delà de **500 000 FCFA** par demande, le débours passe obligatoirement par un bon de commande (D4). En 2026, ce plafond aurait laissé 98 % des sorties de caisse sur débours (84 % du montant) dans le circuit de caisse. |
 | D11 | Les débours estimés figurent sur le devis tels que cotés ; le devis n'est jamais modifié. À la facturation, chaque ligne de débours reste ajustable avant validation de la facture. |
 
@@ -59,9 +60,16 @@ Aucune question ouverte.
 
 Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse continuent dans Odoo comme aujourd'hui.
 
-### Lot 0 — Prérequis Odoo (SAHA / Rahim)
-1. Demander à Odoo une **copie de test** de la base (duplication depuis odoo.com) ; toute la recette s'y fait, jamais en production.
-2. Créer l'utilisateur technique `silaris-sync` (droits Comptabilité, Ventes, Achats, Analytique, pas administrateur) et sa **clé API**. Rahim saisit la clé lui-même dans **Paramètres › Odoo** de SILARIS ; elle ne transite ni par le dépôt ni par une conversation. Odoo limite une clé à **trois mois** : noter son échéance.
+### Lot 0 — Transfert vers Odoo.sh et prérequis Odoo (SAHA / Rahim)
+0. **Transfert Odoo en ligne → Odoo.sh (D12)**, à faire en premier et en une fois :
+   - dépôt GitHub privé `saha-odoo` (branches `main` = production, `staging`) ; il recevra le connecteur FNE et, plus tard, un module `saha_transit` reprenant les champs `x_` et les actions 837/838 (section 7) ;
+   - projet Odoo.sh en **19.0**, dépôt lié, code d'abonnement Enterprise + Odoo.sh ; 1 worker de production, 1 staging ;
+   - un soir après la fermeture : gel des saisies, téléchargement de la base depuis `odoo.com/my/databases` (roue dentée › Télécharger, archive avec filestore ; si trop volumineuse, demande à l'assistance Odoo), import dans la branche de production Odoo.sh (Paramètres du projet › Importer une base). Champs sur mesure, automatisations, utilisateurs, tâches planifiées et documents sont dans la base et sont conservés ;
+   - après import : vérifier serveurs de mail sortant/entrant, tâches planifiées (relance par étape, synthèse nocturne, avances sur salaire), modules IAP (lecture des factures fournisseurs), puis neutraliser et supprimer la base en ligne ;
+   - nouvelle adresse communiquée à l'équipe ; mise à jour de Paramètres › Odoo dans SILARIS et des extractions du rapprochement FNE ;
+   - connecteur FNE installé et paramétré sur `staging` d'abord (NCC 2200989R, point de vente, établissement, clé DGI de test), une facture certifiée en test, puis déploiement en production (hors périmètre SILARIS, D5).
+1. **Copie de test** = branche `staging` Odoo.sh, rafraîchie depuis la production à la demande ; toute la recette s'y fait, jamais en production.
+2. Créer l'utilisateur technique `silaris-sync` (droits Comptabilité, Ventes, Achats, Analytique, pas administrateur) et sa **clé API**. Rahim saisit la clé lui-même dans **Paramètres › Odoo** de SILARIS ; elle ne transite ni par le dépôt ni par une conversation. Odoo en ligne limite une clé à **trois mois** ; sur Odoo.sh la durée se choisit à la création (prendre un an et noter l'échéance).
 3. Créer trois étiquettes de contact : **Client**, **Prospect**, **Fournisseur**, posées à la création de chaque fiche. Une fiche neuve n'a pas encore de rang client ou fournisseur dans Odoo : l'étiquette dit à SILARIS ce qu'elle est.
 4. Sur la copie de test puis en production, avec accord explicite à chaque modification :
    - action 837 : ajouter l'utilisateur technique aux administrateurs (D6) ; refuser à partir du 01/01/2027 la création d'un dossier par un autre utilisateur que le compte technique (D1) ;
@@ -71,6 +79,7 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
 ### Lot 1 — Socle technique SILARIS
 - Nouveau client Odoo sur l'**API JSON-2** (clé API en en-tête), Odoo 19 et suivants. L'ancien client `/jsonrpc` est retiré. Seules les lectures sont retentées : une création rejouée après un délai dépassé ferait un doublon.
 - Adresse Odoo limitée aux domaines `https://*.odoo.com`, et redirections jamais suivies : n'importe qui peut ouvrir une base `*.odoo.com` et y poser une redirection vers une adresse interne (corrige le risque SSRF M3 relevé à la revue de sécurité).
+- Domaine propre admis par configuration (`ODOO_EXTRA_HOSTS`, par défaut `odoo.sahatransit.com`, domaine de la base Odoo.sh de SAHA). Son DNS est tenu par SAHA et non par Odoo : il est résolu, refusé s'il mène à une adresse interne, et l'adresse vérifiée est imposée à l'appel. Le nom de base à saisir est celui de la production Odoo.sh (tableau de bord du projet), pas `saha-transit`.
 - Écran **Paramètres › Odoo** : état de la liaison et saisie de l'adresse, de la base, de l'utilisateur et de la clé, testée avant enregistrement. La clé n'est jamais réaffichée.
 - Tâche d'envoi des tiers vers Odoo supprimée (jamais branchée, contraire à D2).
 - Les paramètres du tenant SAHA (`odoo_connections.entity_config` : plans analytiques par mode, correspondance des étapes, étiquettes) arrivent avec les lots 2 et 3 qui les lisent.
@@ -112,7 +121,7 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
 | 6 | 1 j + recette SAHA |
 | **Total** | **≈ 9 jours** |
 
-Le calendrier tient si la copie de test et la clé API sont disponibles avant le 18/12. Sinon, repli : le temps 1 démarre mi-janvier avec la reprise des dossiers ouverts.
+Le calendrier tient si le transfert Odoo.sh est terminé et la clé API disponible avant le 22/12 (le transfert prend une soirée, le projet Odoo.sh se crée en une heure). Sinon, repli : le temps 1 démarre mi-janvier avec la reprise des dossiers ouverts.
 
 ## 5. Temps 2 — janvier 2027
 
@@ -145,7 +154,8 @@ Le calendrier tient si la copie de test et la clé API sont disponibles avant le
 ## 7. Risques
 
 - **Champs et automatisations Odoo modifiables par l'interface** : un renommage casse la liaison. Geler les champs `x_`, les actions 837/838 et les étiquettes ; tout changement passe par Rahim.
-- **Mises à jour Odoo en ligne** : la liaison repose sur l'API JSON-2, pérenne ; test de non-régression sur la copie à chaque montée de version.
+- **Odoo.sh** : les mises à jour ne sont plus automatiques ; un responsable des déploiements (Rahim) les applique après test de non-régression de la liaison sur `staging`. Deux bases vivantes (en ligne + Odoo.sh) seraient le pire scénario : supprimer la base en ligne dès que le transfert est validé.
+- **Transfert** : changement d'adresse de la base (favoris, serveurs de mail, SILARIS), quelques heures d'indisponibilité, période de fêtes ; à faire cette semaine.
 - **Calendrier** : 11 jours ouvrés avant la bascule, période de fêtes.
 - **Transition** : tout dossier créé à la main dans Odoo entre la reprise et le 01/01 doit être repris avant le blocage.
 - **Clé API limitée à trois mois** par Odoo : sans renouvellement, la liaison s'arrête. Rappel prévu au lot 6.
@@ -153,8 +163,8 @@ Le calendrier tient si la copie de test et la clé API sont disponibles avant le
 
 ## 8. Hors périmètre
 
-FNE (D5), RH et paie, saisie des factures fournisseurs, trésorerie et rapprochements bancaires, module Projet.
+FNE (D5) et son connecteur sur Odoo.sh, transfert Odoo.sh lui-même (opération SAHA, suivie par Rahim), RH et paie, saisie des factures fournisseurs, trésorerie et rapprochements bancaires, module Projet.
 
 ---
 
-*Fin du plan. Prochaine étape : lot 0 côté SAHA (copie de test, utilisateur technique, clé API), puis lot 2.*
+*Fin du plan. Prochaine étape : transfert Odoo.sh puis lot 0 côté SAHA (staging, utilisateur technique, clé API), puis lot 2.*

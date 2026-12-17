@@ -41,16 +41,16 @@ class OdooController
     /** PUT /v1/odoo/config — configuration de la connexion (credentials chiffrés). */
     public function configure(Request $request): JsonResponse
     {
-        // ponytail: domaine Odoo fixe ; liste d'adresses par tenant le jour où un client héberge son Odoo.
+        $extraHosts = array_map(fn (string $host): string => '|'.preg_quote(strtolower($host), '#'), config('accounting.odoo_extra_hosts'));
         $data = $request->validate([
-            // Le serveur appelle cette adresse : seule l'offre Odoo (en ligne, Odoo.sh) est admise, jamais une adresse interne.
-            'base_url' => ['required', 'regex:#^https://([a-z0-9-]+\.)+odoo\.com/?$#'],
+            // Le serveur appelle cette adresse : l'offre Odoo (en ligne, Odoo.sh) ou un domaine client admis, jamais une adresse interne.
+            'base_url' => ['required', 'regex:#^https://(([a-z0-9-]+\.)+odoo\.com'.implode('', $extraHosts).')/?$#'],
             'database' => ['required', 'string', 'max:128'],
             'username' => ['required', 'string', 'max:128'],
             'api_key' => ['required', 'string', 'max:256'],
             // L'API JSON-2 n'existe qu'à partir d'Odoo 19.
             'odoo_version' => ['sometimes', 'integer', 'min:19'],
-        ], ['base_url.regex' => "L'adresse doit être celle d'une base Odoo en ligne, de la forme https://nom.odoo.com."]);
+        ], ['base_url.regex' => "L'adresse doit être celle d'une base Odoo en ligne (https://nom.odoo.com) ou un domaine admis par SILARIS."]);
 
         // Test de connexion avant enregistrement.
         $client = new OdooClient(rtrim($data['base_url'], '/'), $data['database'], $data['api_key']);

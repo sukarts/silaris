@@ -5532,8 +5532,8 @@
                                 "properties": {
                                     "base_url": {
                                         "type": "string",
-                                        "description": "Le serveur appelle cette adresse : seule l'offre Odoo (en ligne, Odoo.sh) est admise, jamais une adresse interne.",
-                                        "pattern": "#^https://([a-z0-9-]+\\.)+odoo\\.com/?$#"
+                                        "description": "Le serveur appelle cette adresse : l'offre Odoo (en ligne, Odoo.sh) ou un domaine client admis, jamais une adresse interne.",
+                                        "pattern": "#^https://(([a-z0-9-]+\\.)+odoo\\.com|odoo\\.sahatransit\\.com)/?$#"
                                     },
                                     "database": {
                                         "type": "string",
