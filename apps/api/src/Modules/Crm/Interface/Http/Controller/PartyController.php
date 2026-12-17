@@ -11,10 +11,14 @@ use Illuminate\Validation\Rule;
 use Silaris\Modules\Crm\Application\Service\PartyCodeGenerator;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PortalAccountModel;
+use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 
 class PartyController
 {
+    /** Champs tenus dans Odoo quand les tiers en descendent (étape 29, D2). */
+    private const ODOO_FIELDS = ['type' => 'le rôle', 'name' => 'le nom', 'ncc' => 'le NCC'];
+
     public function __construct(private readonly TenantContext $tenant) {}
 
     /** GET /v1/parties — clients, prospects, fournisseurs (filtre type). */
@@ -25,13 +29,19 @@ class PartyController
             'supplier_kind' => ['sometimes', 'string', 'max:32'],
             'search' => ['sometimes', 'string', 'max:100'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'archived' => ['sometimes', 'boolean'],
         ]);
 
         $parties = PartyModel::query()
             ->addSelect(['portal_email' => PortalAccountModel::query()
                 ->select('email')->whereColumn('party_id', 'parties.id')->where('is_active', true)->limit(1),
             ])
-            ->when($validated['type'] ?? null, fn ($q, $t) => $q->where('type', $t))
+            // Un client aussi fournisseur figure parmi les fournisseurs.
+            ->when($validated['type'] ?? null, fn ($q, $t) => $t === 'supplier'
+                ? $q->where(fn ($w) => $w->where('type', 'supplier')->orWhere('also_supplier', true))
+                : $q->where('type', $t))
+            // Fiche archivée dans Odoo : hors des listes, sauf demande expresse.
+            ->unless($request->boolean('archived'), fn ($q) => $q->whereNull('archived_at'))
             ->when($validated['supplier_kind'] ?? null, fn ($q, $k) => $q->where('supplier_kind', $k))
             ->when($validated['search'] ?? null, fn ($q, $s) => $q->where(
                 fn ($w) => $w->whereLike('name', "%{$s}%")->orWhereLike('code', "%{$s}%"),
@@ -52,6 +62,7 @@ class PartyController
 
     public function store(Request $request): JsonResponse
     {
+        abort_if($this->heldInOdoo(), 422, 'Les tiers se créent dans Odoo : la fiche apparaît ici dès sa création.');
         $data = $this->validatePayload($request);
         $nested = $request->validate([
             'contact' => ['sometimes', 'array'],
@@ -104,13 +115,21 @@ class PartyController
     public function update(Request $request, string $partyId): JsonResponse
     {
         $party = PartyModel::findOrFail($partyId);
-        $party->update($this->validatePayload($request, $party));
+        $data = $this->validatePayload($request, $party);
+        if ($this->heldInOdoo()) {
+            // Le formulaire renvoie toute la fiche : seule une valeur changée est refusée.
+            $changed = array_filter(self::ODOO_FIELDS, fn (string $label, string $field) => array_key_exists($field, $data)
+                && (string) $data[$field] !== (string) $party->getAttribute($field), ARRAY_FILTER_USE_BOTH);
+            abort_if($changed !== [], 422, 'Modifier '.implode(', ', $changed).' dans Odoo : la fiche SILARIS suit.');
+        }
+        $party->update($data);
 
         return response()->json($party->fresh(['contacts', 'addresses']));
     }
 
     public function destroy(string $partyId): JsonResponse
     {
+        abort_if($this->heldInOdoo(), 422, 'Archiver la fiche dans Odoo : elle sort des listes SILARIS.');
         PartyModel::findOrFail($partyId)->delete(); // soft delete
 
         return response()->json(null, 204);
@@ -119,10 +138,16 @@ class PartyController
     /** POST /v1/parties/{id}/convert — prospect → client. */
     public function convert(string $partyId): JsonResponse
     {
+        abort_if($this->heldInOdoo(), 422, "Poser l'étiquette Client sur la fiche dans Odoo : SILARIS suit.");
         $party = PartyModel::where('type', 'prospect')->findOrFail($partyId);
         $party->update(['type' => 'client', 'converted_from_prospect_at' => now()]);
 
         return response()->json($party->fresh());
+    }
+
+    private function heldInOdoo(): bool
+    {
+        return PartnersFromOdoo::enabled($this->tenant->id());
     }
 
     private function validatePayload(Request $request, ?PartyModel $existing = null): array

@@ -12,7 +12,7 @@ class StoreShipmentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'client_id' => ['required', 'uuid', tenantExists('parties')->where('type', 'client')],
+            'client_id' => ['required', 'uuid', tenantExists('parties')->where('type', 'client')->whereNull('archived_at')],
             'branch_id' => ['required', 'uuid', tenantExists('branches')],
             'company_id' => ['required', 'uuid', tenantExists('companies')],
             'agent_id' => ['required', 'uuid', tenantExists('users')],

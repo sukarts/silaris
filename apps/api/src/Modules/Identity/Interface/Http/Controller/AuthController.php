@@ -14,6 +14,7 @@ use PragmaRX\Google2FA\Google2FA;
 use Silaris\Modules\Identity\Application\Service\PasswordPolicy;
 use Silaris\Modules\Identity\Application\Service\SessionLogger;
 use Silaris\Modules\Identity\Infrastructure\Persistence\Model\UserModel;
+use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
 use Silaris\Modules\Shared\Domain\Exception\AmbiguousAccount;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\GuestTenantResolver;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
@@ -124,6 +125,8 @@ class AuthController
                 'company_name' => $branch->company?->legal_name,
             ]),
             'must_change_password' => $user->password_changed_at < now()->subYears(5),
+            // Tiers tenus dans Odoo (étape 29) : l'interface ferme leur création et leurs champs Odoo.
+            'parties_from_odoo' => PartnersFromOdoo::enabled($user->tenant_id),
         ]);
     }
 

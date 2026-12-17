@@ -136,7 +136,8 @@ class ExpenseController
     private function lineRules(string $req = 'required'): array
     {
         return [
-            'supplier_id' => ['nullable', 'uuid', tenantExists('parties')->where('type', 'supplier')],
+            // Fournisseur, ou client aussi fournisseur (fiche unique, étape 29) ; jamais une fiche archivée.
+            'supplier_id' => ['nullable', 'uuid', tenantExists('parties')->whereNull('archived_at')->where(fn ($q) => $q->where('type', 'supplier')->orWhere('also_supplier', true))],
             'service_code' => ['nullable', 'string', 'max:32'],
             'label' => [$req, 'string', 'max:200'],
             'amount' => [$req, 'numeric', 'min:0'],

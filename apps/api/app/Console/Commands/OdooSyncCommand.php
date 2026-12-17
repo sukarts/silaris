@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
+use Silaris\Modules\OdooSync\Application\Service\PullPartners;
 use Silaris\Modules\OdooSync\Application\Service\PullPaymentStatuses;
 use Silaris\Modules\OdooSync\Application\Service\PullTaxes;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClientFactory;
@@ -48,6 +50,11 @@ class OdooSyncCommand extends Command
                 if ($this->option('payments') || ! $this->option('taxes')) {
                     $count = app(PullPaymentStatuses::class)->run();
                     $this->info("[{$tenant->slug}] statuts de paiement mis à jour : {$count}");
+                }
+                // Rattrapage des tiers : le webhook Odoo peut manquer une fiche (panne, redéploiement).
+                if (! $this->option('taxes') && ! $this->option('payments') && PartnersFromOdoo::enabled($tenant->id)) {
+                    $count = app(PullPartners::class)->changed();
+                    $this->info("[{$tenant->slug}] tiers repris d'Odoo : {$count}");
                 }
             } catch (Throwable $e) {
                 DB::table('odoo_connections')->where('tenant_id', $tenant->id)->update(['health_status' => 'down', 'last_healthcheck_at' => now()]);

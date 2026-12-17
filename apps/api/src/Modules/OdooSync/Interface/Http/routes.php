@@ -8,4 +8,6 @@ use Silaris\Modules\OdooSync\Interface\Http\Controller\OdooController;
 Route::prefix('odoo')->group(function (): void {
     Route::get('/status', [OdooController::class, 'status'])->can('odoo.read');
     Route::put('/config', [OdooController::class, 'configure'])->can('odoo.configure');
+    Route::put('/partners', [OdooController::class, 'partners'])->can('odoo.configure');
+    Route::post('/webhook-token', [OdooController::class, 'webhookToken'])->can('odoo.configure');
 });
