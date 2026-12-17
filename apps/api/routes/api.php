@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Silaris\Modules\OdooSync\Interface\Http\Controller\OdooWebhookController;
 use Silaris\Modules\Road\Interface\Http\Controller\TelematicsController;
 use Silaris\Modules\Tracking\Interface\Http\Controller\ShipsGoWebhookController;
 
@@ -62,6 +63,12 @@ Route::prefix('v1')->group(function (): void {
         '/webhooks/shipsgo',
         ShipsGoWebhookController::class,
     );
+
+    // Fiches tiers modifiées dans Odoo (étape 29) — secret dans l'adresse, fiche relue par l'API.
+    Route::middleware('throttle:telematics')->post(
+        '/webhooks/odoo/{token}',
+        OdooWebhookController::class,
+    )->where('token', '[A-Za-z0-9]{40,64}');
 
     // Routes publiques — throttle strict
     Route::middleware('throttle:public-tracking')->prefix('public')->group(function (): void {

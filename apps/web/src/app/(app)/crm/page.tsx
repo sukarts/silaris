@@ -12,6 +12,7 @@ interface Party {
   type: string;
   kind: "company" | "individual";
   supplier_kind: string | null;
+  also_supplier?: boolean;
   code: string;
   name: string;
   currency_code: string | null;
@@ -56,6 +57,14 @@ export default function CrmPage() {
   const canCreate = useCan("crm.create");
   const canConvert = useCan("crm.convert");
   const canUpdate = useCan("crm.update");
+  // Tiers tenus dans Odoo (étape 29) : création et conversion se font dans Odoo, la fiche suit ici.
+  const { data: fromOdoo = false } = useQuery({
+    queryKey: ["auth", "me", "parties_from_odoo"],
+    queryFn: async () => {
+      const { data } = await rawApi.GET("/v1/auth/me");
+      return (data as { parties_from_odoo?: boolean } | undefined)?.parties_from_odoo ?? false;
+    },
+  });
   const [inviteInfo, setInviteInfo] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [search, setSearch] = useState("");
@@ -144,14 +153,21 @@ export default function CrmPage() {
           <h1 className="text-xl font-bold">CRM</h1>
           <p className="text-[13px] text-ink-3">Clients, prospects et fournisseurs</p>
         </div>
-        {canCreate && (
+        {canCreate && !fromOdoo && (
           <button onClick={() => setShowForm((value) => !value)} className={`ml-auto ${buttonPrimary}`}>
             + Nouvelle fiche
           </button>
         )}
       </div>
 
-      {showForm && (
+      {fromOdoo && (
+        <p className="rounded-lg border border-line bg-paper px-4 py-2.5 text-[13px] text-ink-2">
+          Les fiches clients, prospects et fournisseurs se créent et se modifient dans Odoo (code, nom, NCC, adresse, rôle) ;
+          elles apparaissent ici dans la minute. Contacts, portail et conditions restent gérés dans SILARIS.
+        </p>
+      )}
+
+      {showForm && !fromOdoo && (
         <form
           onSubmit={(event) => { event.preventDefault(); create.mutate(); }}
           className="grid gap-4 rounded-xl border border-line bg-surface p-5 shadow-sm md:grid-cols-6"
@@ -298,6 +314,7 @@ export default function CrmPage() {
                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TYPE_TONE[party.type]}`}>
                     {TYPE_LABEL[party.type]}
                     {party.supplier_kind ? ` · ${SUPPLIER_LABEL[party.supplier_kind] ?? party.supplier_kind}` : ""}
+                    {party.also_supplier ? " · aussi fournisseur" : ""}
                   </span>
                 </td>
                 <td className="mono px-3 py-2.5">{party.currency_code ?? "—"}</td>
@@ -305,7 +322,7 @@ export default function CrmPage() {
                 <td className="mono px-3 py-2.5">{party.contacts_count}</td>
                 <td className="px-3 py-2.5">
                   <div className="flex items-center gap-3">
-                    {party.type === "prospect" && canConvert && (
+                    {party.type === "prospect" && canConvert && !fromOdoo && (
                       <button onClick={() => convert.mutate(party.id)} className="text-xs font-semibold text-sea hover:underline">
                         Convertir en client →
                       </button>

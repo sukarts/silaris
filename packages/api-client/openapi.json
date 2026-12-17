@@ -986,6 +986,10 @@
                                         },
                                         "must_change_password": {
                                             "type": "boolean"
+                                        },
+                                        "parties_from_odoo": {
+                                            "type": "boolean",
+                                            "description": "Tiers tenus dans Odoo (\u00e9tape 29) : l'interface ferme leur cr\u00e9ation et leurs champs Odoo."
                                         }
                                     },
                                     "required": [
@@ -998,7 +1002,8 @@
                                         "roles",
                                         "permissions",
                                         "branches",
-                                        "must_change_password"
+                                        "must_change_password",
+                                        "parties_from_odoo"
                                     ]
                                 }
                             }
@@ -5478,6 +5483,12 @@
                                                 "null"
                                             ]
                                         },
+                                        "partners_from_odoo": {
+                                            "type": "boolean"
+                                        },
+                                        "webhook_configured": {
+                                            "type": "boolean"
+                                        },
                                         "health": {
                                             "type": "array",
                                             "items": {
@@ -5499,6 +5510,8 @@
                                     },
                                     "required": [
                                         "connection",
+                                        "partners_from_odoo",
+                                        "webhook_configured",
                                         "health",
                                         "dead_letters",
                                         "recent"
@@ -5582,6 +5595,193 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/odoo/partners": {
+            "put": {
+                "operationId": "odoo.partners",
+                "summary": "PUT /v1/odoo/partners \u2014 tiers tenus dans Odoo (D2). Activ\u00e9 apr\u00e8s la reprise des tiers :\nSILARIS ferme alors leur cr\u00e9ation et ne laisse plus modifier ce qu'Odoo porte",
+                "tags": [
+                    "Odoo"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "enabled": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "enabled"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "partners_from_odoo": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "partners_from_odoo"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/odoo/webhook-token": {
+            "post": {
+                "operationId": "odoo.webhookToken",
+                "summary": "POST /v1/odoo/webhook-token \u2014 nouvelle adresse pour l'automatisation \u00ab webhook \u00bb d'Odoo.\nAffich\u00e9e une seule fois : seule son empreinte est gard\u00e9e, l'ancienne adresse cesse aussit\u00f4t",
+                "tags": [
+                    "Odoo"
+                ],
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "webhook_url": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "webhook_url"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Configurer d'abord la connexion Odoo."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/webhooks/odoo/{token}": {
+            "post": {
+                "operationId": "controller.odooWebhook",
+                "tags": [
+                    "OdooWebhook"
+                ],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "const": "queued"
+                                                }
+                                            },
+                                            "required": [
+                                                "status"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "const": "ignored"
+                                                }
+                                            },
+                                            "required": [
+                                                "status"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Jeton inconnu."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -7080,6 +7280,13 @@
                             "minimum": 1,
                             "maximum": 100
                         }
+                    },
+                    {
+                        "name": "archived",
+                        "in": "query",
+                        "schema": {
+                            "type": "boolean"
+                        }
                     }
                 ],
                 "responses": {
@@ -7325,6 +7532,25 @@
                             }
                         }
                     },
+                    "422": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
@@ -7351,6 +7577,28 @@
                 "responses": {
                     "204": {
                         "description": "soft delete\n\n\n\nNo content"
+                    },
+                    "422": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Archiver la fiche dans Odoo : elle sort des listes SILARIS."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
@@ -7385,6 +7633,28 @@
                             "application/json": {
                                 "schema": {
                                     "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Poser l'\u00e9tiquette Client sur la fiche dans Odoo : SILARIS suit."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
                                 }
                             }
                         }

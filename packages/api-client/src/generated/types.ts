@@ -1147,6 +1147,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/odoo/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * PUT /v1/odoo/partners — tiers tenus dans Odoo (D2). Activé après la reprise des tiers :
+         *     SILARIS ferme alors leur création et ne laisse plus modifier ce qu'Odoo porte
+         */
+        put: operations["odoo.partners"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/odoo/webhook-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * POST /v1/odoo/webhook-token — nouvelle adresse pour l'automatisation « webhook » d'Odoo.
+         *     Affichée une seule fois : seule son empreinte est gardée, l'ancienne adresse cesse aussitôt
+         */
+        post: operations["odoo.webhookToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/odoo/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["controller.odooWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/opportunities": {
         parameters: {
             query?: never;
@@ -4004,6 +4060,8 @@ export interface operations {
                             company_name: string;
                         }[];
                         must_change_password: boolean;
+                        /** @description Tiers tenus dans Odoo (étape 29) : l'interface ferme leur création et leurs champs Odoo. */
+                        parties_from_odoo: boolean;
                     };
                 };
             };
@@ -5998,6 +6056,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         connection: Record<string, never> | null;
+                        partners_from_odoo: boolean;
+                        webhook_configured: boolean;
                         health: Record<string, never>[];
                         dead_letters: Record<string, never>[];
                         recent: Record<string, never>[];
@@ -6040,6 +6100,112 @@ export interface operations {
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
             422: components["responses"]["ValidationException"];
+        };
+    };
+    "odoo.partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        partners_from_odoo: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "odoo.webhookToken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        webhook_url: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            /** @description An error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example Configurer d'abord la connexion Odoo.
+                         */
+                        message: string;
+                    };
+                };
+            };
+        };
+    };
+    "controller.odooWebhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "queued";
+                    } | {
+                        /** @constant */
+                        status: "ignored";
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        message: "Jeton inconnu.";
+                    };
+                };
+            };
         };
     };
     "opportunity.index": {
@@ -6682,6 +6848,7 @@ export interface operations {
                 supplier_kind?: string;
                 search?: string;
                 per_page?: number;
+                archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -6806,6 +6973,21 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
+            /** @description An error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example Archiver la fiche dans Odoo : elle sort des listes SILARIS.
+                         */
+                        message: string;
+                    };
+                };
+            };
         };
     };
     "party.update": {
@@ -6829,6 +7011,18 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
+            /** @description An error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Error overview. */
+                        message: string;
+                    };
+                };
+            };
         };
     };
     "party.convert": {
@@ -6852,6 +7046,21 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
+            /** @description An error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example Poser l'étiquette Client sur la fiche dans Odoo : SILARIS suit.
+                         */
+                        message: string;
+                    };
+                };
+            };
         };
     };
     "partyContact.store": {

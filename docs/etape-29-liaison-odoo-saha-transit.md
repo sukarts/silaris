@@ -52,6 +52,7 @@ Odoo reste la comptabilité de SAHA : tiers, factures, FNE, paiements, paie. SIL
 | D8 | SILARIS reprend les relances par étape ; la relance Odoo est coupée à la bascule. |
 | D9 | Bascule le 1er janvier 2027. |
 | D12 | **(16/12/2026)** La base Odoo est transférée d'Odoo en ligne vers **Odoo.sh** avant la bascule, pour y installer le connecteur FNE (D5). Le transfert précède le lot 0 : utilisateur technique, clé API, étiquettes et automatisations sont créés une seule fois, sur Odoo.sh. La base en ligne est supprimée après transfert (une seule base vivante). |
+| D13 | **(17/12/2026)** **Contrôle de crédit client.** Odoo est la source de vérité du crédit : module `saha_credit_control` (dépôt saha-odoo) — limite de crédit par client (défaut 0 = bloqué), encours = solde dû + factures brouillon + débours engagés sur dossiers non facturés, blocage à la création/validation de facture client, facture fournisseur sur dossier, ouverture de dossier, devis ; dérogation (montant, échéance, motif) réservée à la gérante, tracée, expirant seule (30 jours par défaut). **SILARIS appelle `res.partner.saha_check_credit(ids, montant, opération)` avant de créer un dossier** et affiche le message d'Odoo si `ok = false` ; si Odoo est injoignable, la création est refusée (« contrôle de crédit indisponible »). La contrainte Odoo revérifie à la poussée du dossier (double sécurité). Transfert réalisé le 16/12 (odoo.sahatransit.com) ; limites initiales posées le 17/12 sur 16 clients actifs, à arbitrer avec la gérante ; lettrage des règlements clients à faire avant activation du blocage. |
 | D10 | Débours payés en caisse : l'agent fait une demande de décaissement dans SILARIS sur le dossier ; une fois validée par **la gérante**, SILARIS prépare l'écriture de caisse en brouillon dans Odoo et la caissière la valide au paiement. Au-delà de **500 000 FCFA** par demande, le débours passe obligatoirement par un bon de commande (D4). En 2026, ce plafond aurait laissé 98 % des sorties de caisse sur débours (84 % du montant) dans le circuit de caisse. |
 | D11 | Les débours estimés figurent sur le devis tels que cotés ; le devis n'est jamais modifié. À la facturation, chaque ligne de débours reste ajustable avant validation de la facture. |
 
@@ -89,6 +90,14 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
 - Règles : code = 3 chiffres en tête du nom, nom = reste ; NCC = `vat` ; rôle d'après l'étiquette (repli sur les rangs client/fournisseur pour la reprise) ; fiche archivée dans Odoo = inactive dans SILARIS.
 - Dans SILARIS, pour SAHA, code, nom, NCC et adresse deviennent non modifiables, et la création de tiers est fermée. SILARIS garde ses données opérationnelles : contacts de notification, comptes portail, type de fournisseur, code compagnie pour le suivi conteneurs.
 - Les 13 tiers clients et fournisseurs à la fois : un tiers SILARIS unique utilisable dans les deux rôles (évolution du modèle CRM, sans décision métier).
+- **Réalisé** (PR lot 2) :
+  - interrupteur « Les fiches tiers viennent d'Odoo » dans Paramètres › Odoo, **à activer une fois les tiers repris (lot 4)** ; avant, rien ne descend et le CRM reste ouvert ;
+  - adresse du webhook créée dans le même écran (`/api/v1/webhooks/odoo/<jeton>`, affichée une fois) ; Odoo ne pose pas d'en-tête, le secret est dans l'adresse ; corps ignoré sauf `_id`, fiche relue ; rattrapage horaire sur `write_date` ;
+  - fiches de tête seulement (`parent_id` vide), archivées comprises ; sans étiquette ni rang : ignorées (salariés, contacts) ;
+  - nom sans code à 3 chiffres (prospect) : code provisoire `ODOO-<id>`, remplacé dès que le nom Odoo porte son code ; code déjà pris par une autre fiche : fiche écartée et signalée (journal Odoo, statut « conflit ») ;
+  - client aussi fournisseur : `also_supplier`, la fiche figure dans les listes de fournisseurs ; fournisseur venu d'Odoo : catégorie (armateur, transporteur…) à compléter dans SILARIS ;
+  - archivée dans Odoo : `archived_at`, hors des listes de choix, historique intact ;
+  - verrous SILARIS : création, suppression et conversion prospect → client refusées ; rôle, nom et NCC non modifiables ; personne morale ou physique reste tenue dans SILARIS.
 
 ### Lot 3 — Dossiers SILARIS → Odoo
 - **Numérotation** : format `{DIRECTION}{YEAR}{SEQ:3}` ; maritime et aérien → IMP/EXP selon le sens ; **terrestre → TER** quel que soit le sens (évolution de `SequenceReferenceGenerator`, paramètre tenant). Séries 2027 à 001.
@@ -123,6 +132,10 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
 
 Le calendrier tient si le transfert Odoo.sh est terminé et la clé API disponible avant le 22/12 (le transfert prend une soirée, le projet Odoo.sh se crée en une heure). Sinon, repli : le temps 1 démarre mi-janvier avec la reprise des dossiers ouverts.
 
+### Ajout 17/12 — contrôle de crédit (D13)
+- SILARIS : dans le service de création de dossier, appel `OdooClient::checkCredit(partnerOdooId, montantEstime, 'ouverture du dossier …')` → si `!ok`, exception métier affichée telle quelle ; journaliser dans `odoo_sync_logs`. Timeout 5 s, pas de création si erreur réseau. Bouton « Revérifier » après dérogation.
+- Odoo : déployer `saha_credit_control` sur staging, tests (CIS Catering limite basse → blocage ; dérogation gérante → déblocage ; expiration), puis main. Ajouter Mme Diallo au groupe « Crédit client : accorder une dérogation ».
+
 ## 5. Temps 2 — janvier 2027
 
 - **Catalogue d'articles Odoo** (prérequis) : devis et bons de commande exigent un article par ligne. Les 122 articles actuels sont des libellés de dépenses. Nouveau catalogue : honoraires (706100) et un article par nature de débours (sous-comptes 4711xx), chacun relié à un code de service SILARIS.
@@ -139,7 +152,7 @@ Le calendrier tient si le transfert Odoo.sh est terminé et la clé API disponib
 | SILARIS | Odoo SAHA | Règle |
 |---|---|---|
 | `parties.code` / `name` | `res.partner.name` | `"097 NOM"` → code 097, nom NOM |
-| `parties.tax_id` | `res.partner.vat` | |
+| `parties.ncc` | `res.partner.vat` | NCC ; `tax_id` porte le RCCM et reste tenu dans SILARIS |
 | `parties.type` | étiquette Client / Prospect / Fournisseur | repli sur `customer_rank` / `supplier_rank` à la reprise |
 | `shipments.reference` | `account.analytic.account.name` | unique (837) |
 | `shipments.mode` | `plan_id` | maritime 5, aérien 7, terrestre 9, autre 10 |

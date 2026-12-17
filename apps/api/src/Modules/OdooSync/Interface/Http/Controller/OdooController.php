@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 
@@ -25,6 +26,8 @@ class OdooController
 
         return response()->json([
             'connection' => $connection,
+            'partners_from_odoo' => PartnersFromOdoo::enabled($this->tenant->id()),
+            'webhook_configured' => DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->whereNotNull('webhook_token_hash')->exists(),
             'health' => DB::table('v_odoo_sync_health')->where('tenant_id', $this->tenant->id())->get(),
             'dead_letters' => DB::table('odoo_sync_logs')
                 ->where('tenant_id', $this->tenant->id())
@@ -74,5 +77,37 @@ class OdooController
         );
 
         return response()->json(['configured' => true, 'healthy' => $healthy], $healthy ? 200 : 202);
+    }
+
+    /**
+     * PUT /v1/odoo/partners — tiers tenus dans Odoo (D2). Activé après la reprise des tiers :
+     * SILARIS ferme alors leur création et ne laisse plus modifier ce qu'Odoo porte.
+     */
+    public function partners(Request $request): JsonResponse
+    {
+        $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $config = DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->value('entity_config');
+        abort_if($config === null, 422, "Configurer d'abord la connexion Odoo.");
+
+        DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->update([
+            'entity_config' => json_encode(['partners_from_odoo' => (bool) $enabled] + (array) json_decode((string) $config, true)),
+            'updated_at' => now(),
+        ]);
+
+        return response()->json(['partners_from_odoo' => (bool) $enabled]);
+    }
+
+    /**
+     * POST /v1/odoo/webhook-token — nouvelle adresse pour l'automatisation « webhook » d'Odoo.
+     * Affichée une seule fois : seule son empreinte est gardée, l'ancienne adresse cesse aussitôt.
+     */
+    public function webhookToken(): JsonResponse
+    {
+        $token = Str::random(48);
+        $updated = DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())
+            ->update(['webhook_token_hash' => hash('sha256', $token), 'updated_at' => now()]);
+        abort_if($updated === 0, 422, "Configurer d'abord la connexion Odoo.");
+
+        return response()->json(['webhook_url' => url("/api/v1/webhooks/odoo/{$token}")], 201);
     }
 }

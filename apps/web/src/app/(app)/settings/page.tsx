@@ -516,32 +516,41 @@ interface OdooConnection {
   last_healthcheck_at: string | null;
 }
 
+interface OdooStatus {
+  connection: OdooConnection | null;
+  partners_from_odoo: boolean;
+  webhook_configured: boolean;
+}
+
 const odooHealth = { unknown: "Jamais vérifiée", healthy: "Connectée", degraded: "Dégradée", down: "Injoignable" };
 
 function OdooTab({ canConfigure }: { canConfigure: boolean }) {
   const { data } = useQuery({
     queryKey: ["odoo-status"],
-    queryFn: async () => ((await rawApi.GET("/v1/odoo/status")).data as { connection: OdooConnection | null }).connection,
+    queryFn: async () => (await rawApi.GET("/v1/odoo/status")).data as OdooStatus,
   });
   if (data === undefined) return <p className="py-8 text-center text-ink-3">Chargement…</p>;
+  const connection = data.connection;
 
   return (
     <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
       <div className="flex items-center gap-3 pb-1">
         <h2 className="text-sm font-bold">Liaison Odoo</h2>
-        {data && (
+        {connection && (
           <span className="ml-auto text-[12px] text-ink-2">
-            {odooHealth[data.health_status]}
-            {data.last_healthcheck_at && ` · vérifiée le ${new Date(data.last_healthcheck_at).toLocaleString("fr-FR")}`}
+            {odooHealth[connection.health_status]}
+            {connection.last_healthcheck_at && ` · vérifiée le ${new Date(connection.last_healthcheck_at).toLocaleString("fr-FR")}`}
           </span>
         )}
       </div>
       <p className="pb-4 text-xs text-ink-3">
-        SILARIS échange avec votre base Odoo au nom d&apos;un utilisateur Odoo dédié, avec sa clé API. Odoo limite une clé à
-        trois mois : créez la suivante avant l&apos;échéance et saisissez-la ici.
+        SILARIS échange avec votre base Odoo au nom d&apos;un utilisateur Odoo dédié, avec sa clé API. Odoo en ligne limite
+        une clé à trois mois ; sur Odoo.sh, sa durée se choisit à la création. Créez la suivante avant l&apos;échéance et
+        saisissez-la ici.
       </p>
       {/* La clé n'est jamais renvoyée par l'API : le formulaire repart de la connexion enregistrée. */}
-      <OdooForm key={data?.base_url ?? "new"} initial={data} canConfigure={canConfigure} />
+      <OdooForm key={connection?.base_url ?? "new"} initial={connection} canConfigure={canConfigure} />
+      {connection && <OdooPartners status={data} canConfigure={canConfigure} />}
     </section>
   );
 }
@@ -597,6 +606,76 @@ function OdooForm({ initial, canConfigure }: { initial: OdooConnection | null; c
         </div>
       )}
     </form>
+  );
+}
+
+/** Étape 29, D2 — tiers tenus dans Odoo : interrupteur et adresse du webhook Odoo. */
+function OdooPartners({ status, canConfigure }: { status: OdooStatus; canConfigure: boolean }) {
+  const queryClient = useQueryClient();
+  const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const toggle = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const { error } = await rawApi.PUT("/v1/odoo/partners", { body: { enabled } });
+      if (error) throw new Error(problemMessage(error));
+    },
+    onSuccess: () => {
+      setMessage(null);
+      queryClient.invalidateQueries({ queryKey: ["odoo-status"] });
+      queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+    },
+    onError: (e) => setMessage(e.message),
+  });
+
+  const rotate = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await rawApi.POST("/v1/odoo/webhook-token");
+      if (error) throw new Error(problemMessage(error));
+      return (data as { webhook_url: string }).webhook_url;
+    },
+    onSuccess: (url) => {
+      setWebhookUrl(url);
+      queryClient.invalidateQueries({ queryKey: ["odoo-status"] });
+    },
+    onError: (e) => setMessage(e.message),
+  });
+
+  return (
+    <div className="mt-6 flex flex-col gap-3 border-t border-line pt-5">
+      <h3 className="text-sm font-bold">Tiers tenus dans Odoo</h3>
+      <p className="text-xs text-ink-3">
+        Activé, les clients, prospects et fournisseurs se créent dans Odoo et descendent dans SILARIS, qui ferme leur création
+        et la modification du code, du nom, du NCC et du rôle. À activer une fois les tiers existants repris.
+      </p>
+      <label className="flex items-center gap-2 text-[13px]">
+        <input type="checkbox" checked={status.partners_from_odoo} disabled={!canConfigure || toggle.isPending}
+          onChange={(e) => toggle.mutate(e.target.checked)} />
+        Les fiches tiers viennent d&apos;Odoo
+      </label>
+      <p className="text-xs text-ink-3">
+        Adresse du webhook, à poser dans l&apos;automatisation Odoo sur les contacts (création et modification) :{" "}
+        {status.webhook_configured ? "une adresse est en service." : "aucune adresse créée."} Sans webhook, les fiches arrivent
+        au plus tard dans l&apos;heure.
+      </p>
+      {webhookUrl && (
+        <div className="flex flex-col gap-1">
+          <input readOnly value={webhookUrl} onFocus={(e) => e.currentTarget.select()} className={`${inputClass} mono`}
+            aria-label="Adresse du webhook" />
+          <p className="text-[12px] text-ink-2" role="status">
+            Copiez-la maintenant dans Odoo : elle ne sera plus affichée, et l&apos;ancienne adresse ne fonctionne plus.
+          </p>
+        </div>
+      )}
+      {canConfigure && (
+        <div>
+          <button type="button" onClick={() => rotate.mutate()} disabled={rotate.isPending} className={buttonSecondary}>
+            {status.webhook_configured ? "Remplacer l'adresse du webhook" : "Créer l'adresse du webhook"}
+          </button>
+        </div>
+      )}
+      {message && <p className="text-[12px] text-ink-2" role="status">{message}</p>}
+    </div>
   );
 }
 
