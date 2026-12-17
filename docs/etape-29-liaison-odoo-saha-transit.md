@@ -118,6 +118,14 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
 - Commande d'import en **simulation** d'abord, avec rapport d'anomalies : tiers sans code (ex. « CMA CGM », « KEKOURA DIALLO »), doublons, dossiers sans client.
 - Ordre : tiers (159), puis dossiers (203) reliés à leur fiche Odoo sans re-création.
 - Statut des dossiers repris : l'étape Odoo étant vide, un dossier est repris **clos** s'il a au moins une facture et plus de reste à encaisser, **ouvert** sinon. Règle à confirmer sur le rapport de simulation.
+- **Réalisé** (PR lot 4) : commande `php artisan odoo:reprise <tenant> --agent=<e-mail>` (Shell Render), **simulation sans `--apply`**, rien n'est jamais écrit dans Odoo, rejouable (le 31/12, elle ne prend que ce qui manque) :
+  - tiers : toutes les fiches de tête, mêmes règles que le lot 2 ; un tiers saisi dans SILARIS avant la liaison est relié par son code, sinon par son nom exact normalisé, et prend le code Odoo ; rapport : à créer, déjà reliés, reliés à un tiers existant, ignorés (ni client ni fournisseur), conflits de code (doublons Odoo), fiches sans code (code provisoire `ODOO-<id>`), tiers SILARIS qu'aucune fiche Odoo ne reprend ;
+  - dossiers : comptes analytiques typés (`x_type_dossier`), archivés compris ; mode d'après le plan (maritime → FCL), sens d'après le type, client par sa fiche reliée, agent = créateur Odoo retrouvé par e-mail ou identifiant de connexion, sinon `--agent` ; agence unique ou `--branch` ;
+  - clôture : **clos** si étape « soldé », ou au moins une facture et reste à encaisser nul (`x_nb_factures`, `x_reste_client`), à la date de la dernière facture client validée ; **ouvert** sinon, à la première étape du workflow. Le rapport liste les dossiers qui resteraient ouverts, avec factures et reste à encaisser, pour valider la règle ;
+  - Odoo ne connaît ni l'incoterm ni l'autre extrémité du trajet : CIF à l'import, FOB à l'export, port de l'agence d'un côté, vide de l'autre ; référence BL/booking et navire en note du dossier ; date d'arrivée reprise ; une ligne « Dossier repris d'Odoo » à la chronologie ;
+  - lien `odoo_entity_maps` posé avec l'empreinte de la version d'Odoo : rien ne repart vers Odoo tant que le dossier ne change pas dans SILARIS ;
+  - écartés et signalés : dossier sans client, client non repris (conflit, fiche ignorée), plan inconnu ; dossiers ouverts dans SILARIS absents d'Odoo (ils n'y partiront pas) ;
+  - `--apply` fixe la date de mise en service des dossiers à la reprise : un dossier ouvert dans SILARIS ensuite partira dans Odoo dès l'activation des interrupteurs, à faire juste après dans Paramètres › Odoo.
 
 ### Lot 5 — Relances SILARIS
 - Tâche quotidienne : dossier resté 5 jours ouvrés à la même étape → notification à l'agent du dossier, administrateurs en copie. Délai paramétrable.
