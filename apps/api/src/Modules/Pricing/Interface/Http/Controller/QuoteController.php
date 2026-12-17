@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Silaris\Modules\OdooSync\Application\Service\ClientCredit;
 use Silaris\Modules\Pricing\Domain\Exception\QuoteNotApproved;
 use Silaris\Modules\Pricing\Domain\Service\CargoSpec;
 use Silaris\Modules\Pricing\Domain\Service\QuoteCalculator;
@@ -224,6 +225,11 @@ class QuoteController
             'branch_id' => ['required_if:create_shipment,true', 'uuid', tenantExists('branches')],
             'agent_id' => ['required_if:create_shipment,true', 'uuid', tenantExists('users')],
         ]);
+
+        // D13 : un client bloqué par Odoo n'ouvre pas de dossier ; la cotation reste envoyée.
+        if ($data['create_shipment'] ?? false) {
+            app(ClientCredit::class)->assertOpenable($quote->party_id, ClientCredit::quoteAmount($quote->id));
+        }
 
         $quote->update(['status' => 'accepted', 'accepted_at' => now()]);
 

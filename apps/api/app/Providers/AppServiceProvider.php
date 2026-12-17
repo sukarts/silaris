@@ -6,13 +6,23 @@ namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Silaris\Modules\Air\Infrastructure\Persistence\Model\AirWaybillModel;
 use Silaris\Modules\Billing\Domain\Accounting\AccountingLedger;
 use Silaris\Modules\Billing\Infrastructure\Accounting\NullLedger;
 use Silaris\Modules\Billing\Infrastructure\Accounting\OdooLedger;
 use Silaris\Modules\Identity\Infrastructure\Persistence\Model\UserModel;
+use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\BillOfLadingModel;
+use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\BookingModel;
+use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\ContainerAssignmentModel;
+use Silaris\Modules\OdooSync\Application\Job\PushShipmentToOdoo;
+use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
+use Silaris\Modules\Shipment\Domain\Event\ShipmentClosed;
+use Silaris\Modules\Shipment\Domain\Event\ShipmentCreated;
+use Silaris\Modules\Shipment\Domain\Event\WorkflowStepAdvanced;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -28,6 +38,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Étape 29, D1 : le dossier part dans Odoo à l'ouverture, puis à chaque étape, clôture,
+        // booking, document de transport ou conteneur. Le rattrapage horaire couvre le reste.
+        Event::listen([ShipmentCreated::class, WorkflowStepAdvanced::class, ShipmentClosed::class],
+            fn (ShipmentCreated|WorkflowStepAdvanced|ShipmentClosed $event) => PushShipmentToOdoo::enqueue(app(TenantContext::class)->idOrNull(), $event->shipmentId));
+        foreach ([BookingModel::class, BillOfLadingModel::class, AirWaybillModel::class, ContainerAssignmentModel::class] as $model) {
+            $model::saved(fn ($record) => PushShipmentToOdoo::enqueue((string) $record->tenant_id, $record->shipment_id));
+        }
+
         // RBAC : toute vérification `can:<module>.<action>` passe par le catalogue de permissions.
         // Retourne null (et non false) pour les autres types d'utilisateurs → Gates/Policies classiques possibles.
         Gate::before(function ($user, string $ability) {

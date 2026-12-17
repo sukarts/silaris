@@ -51,7 +51,7 @@ final readonly class CreateShipmentHandler
         $shipment = Shipment::create(
             id: (string) Str::uuid7(),
             tenantId: $this->tenant->id(),
-            reference: $this->references->nextShipmentReference($command->branchId, $terms['direction']),
+            reference: $this->references->nextShipmentReference($command->branchId, $terms['direction'], $terms['mode']),
             clientId: $command->clientId,
             workflowDefinitionId: $workflowId,
             direction: Direction::from($terms['direction']),

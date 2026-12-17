@@ -104,6 +104,15 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
 - **Création** à l'ouverture du dossier (`ShipmentCreated`) : compte analytique avec numéro, client, plan, type, compagnie, navire, libellé résumé.
 - **Mises à jour** (`WorkflowStepAdvanced`, BL/booking, déclaration, BAE, conteneurs, `ShipmentClosed`) : référence BL, BL définitif, étape et date d'étape, déclaration, date BAE, conteneurs et plombs dans `x_saha_conteneur`.
 - Idempotence par `odoo_entity_maps` (type `shipment`) ; refus Odoo (doublon de numéro, BL verrouillé) → file d'erreurs avec message lisible.
+- **Réalisé** (PR lot 3) :
+  - interrupteur « Les dossiers partent dans Odoo » dans Paramètres › Odoo, **à activer avec celui des tiers, après la reprise (lot 4)**. La date d'activation est retenue : un dossier ouvert avant n'est jamais créé dans Odoo, la reprise le relie ;
+  - numérotation : format `{DIRECTION}{YEAR}{SEQ:3}` proposé dans Paramètres › Société, et « Code des dossiers terrestres » (TER), série propre ; la série repart à 001 chaque année ;
+  - contrôle de crédit (D13) avant toute ouverture, depuis le formulaire de dossier comme depuis l'acceptation d'une cotation : `saha_check_credit` avec le total de la cotation en FCFA (0 sans cotation), délai 5 s ; refus → message d'Odoo affiché tel quel, la cotation reste « envoyée » ; Odoo injoignable ou client sans fiche Odoo → pas de dossier. Chaque contrôle est tracé dans `odoo_sync_logs` (type `credit`). « Revérifier » = renvoyer le formulaire après la dérogation ;
+  - envoi du dossier (file `odoo`) à l'ouverture, à chaque étape, à la clôture, à chaque enregistrement de booking, BL, LTA ou conteneur, et rattrapage horaire dans `odoo:sync` (dossiers ouverts ou clos depuis moins de 30 jours dont la version envoyée a changé) ;
+  - champs : nom, client, plan (5/7/9/10), type import/export, `x_ref_transport` (import : BL master, sinon house, sinon booking ; export : booking), `x_bl_definitif` (export), navire, compagnie, date d'arrivée (réelle, sinon estimée), étape et date d'étape, conteneurs (numéro, plomb, type lu dans la sélection Odoo) ;
+  - mise à jour : SILARIS relit le compte et n'écrit que les écarts ; un champ vide côté SILARIS n'efface rien ; l'étape n'avance que vers l'avant (« facture » posée dans Odoo reste) ; conteneurs ajoutés ou complétés, jamais retirés ; un compte de même nom déjà présent est repris au lieu d'être recréé ;
+  - correspondance des étapes : `customs` → douane, `delivery` et `closure` → livre, clôture → solde, autres → ouvert (`entity_config.step_map` pour l'adapter) ;
+  - **non repris dans ce lot** : n° de déclaration et date de BAE (SILARIS ne les saisit pas encore ; ils restent saisis dans Odoo et ne sont jamais écrasés), « libellé résumé ». La compagnie est reliée par nom exact entre le référentiel des transporteurs et un fournisseur relié à Odoo ; sinon le champ reste vide.
 
 ### Lot 4 — Reprise
 - Commande d'import en **simulation** d'abord, avec rapport d'anomalies : tiers sans code (ex. « CMA CGM », « KEKOURA DIALLO »), doublons, dossiers sans client.

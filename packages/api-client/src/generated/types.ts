@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/odoo/shipments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PUT /v1/odoo/shipments — D1 : les dossiers partent dans Odoo ; seuls ceux ouverts ensuite y sont créés */
+        put: operations["odoo.shipments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/odoo/webhook-token": {
         parameters: {
             query?: never;
@@ -3229,6 +3246,8 @@ export interface components {
             industry: string | null;
             ncc: string | null;
             tax_regime: string | null;
+            also_supplier: string;
+            archived_at: string | null;
         };
         /** PaymentModel */
         PaymentModel: {
@@ -6057,6 +6076,7 @@ export interface operations {
                     "application/json": {
                         connection: Record<string, never> | null;
                         partners_from_odoo: boolean;
+                        shipments_to_odoo: boolean;
                         webhook_configured: boolean;
                         health: Record<string, never>[];
                         dead_letters: Record<string, never>[];
@@ -6124,6 +6144,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         partners_from_odoo: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "odoo.shipments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        shipments_to_odoo: boolean;
                     };
                 };
             };
@@ -6366,6 +6416,7 @@ export interface operations {
                     shipment_settings?: {
                         reference_format?: string | null;
                         reference_prefix?: string | null;
+                        road_reference_code?: string | null;
                     };
                     is_active?: boolean;
                     /**

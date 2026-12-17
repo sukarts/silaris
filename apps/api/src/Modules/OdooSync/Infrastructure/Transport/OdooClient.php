@@ -29,12 +29,12 @@ final class OdooClient
     private ?array $pinned = null;
 
     /** @param array<string, mixed> $params */
-    public function call(string $model, string $method, array $params = []): mixed
+    public function call(string $model, string $method, array $params = [], int $timeout = 30): mixed
     {
         $pinned = $this->pinPublicHost();
 
         try {
-            $response = Http::timeout(30)
+            $response = Http::timeout($timeout)
                 ->when($pinned !== [], fn ($http) => $http->withOptions(['curl' => [CURLOPT_RESOLVE => $pinned]]))
                 ->retry(in_array($method, self::READS, true) ? 3 : 1, 1000, fn (?Throwable $e): bool => $e instanceof ConnectionException
                     || ($e instanceof RequestException && $e->response->serverError()), throw: false)
