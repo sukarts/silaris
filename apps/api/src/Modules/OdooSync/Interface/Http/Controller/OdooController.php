@@ -6,9 +6,11 @@ namespace Silaris\Modules\OdooSync\Interface\Http\Controller;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Silaris\Modules\OdooSync\Application\Job\RunOdooReprise;
 use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
 use Silaris\Modules\OdooSync\Application\Service\ShipmentsToOdoo;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
@@ -100,6 +102,34 @@ class OdooController
         $this->mergeConfig(['shipments_to_odoo' => $enabled], $enabled ? ['shipments_to_odoo_since' => now()->toIso8601String()] : []);
 
         return response()->json(['shipments_to_odoo' => $enabled]);
+    }
+
+    /** GET /v1/odoo/reprise — dernier rapport de reprise (lot 4), en cours ou terminé. */
+    public function reprise(): JsonResponse
+    {
+        return response()->json(['reprise' => Cache::get(RunOdooReprise::key($this->tenant->id()))]);
+    }
+
+    /**
+     * POST /v1/odoo/reprise — reprise des tiers puis des dossiers Odoo (D7), simulée sauf apply.
+     * Elle tourne dans le worker ; l'écran suit son rapport. Rien n'est jamais écrit dans Odoo.
+     */
+    public function startReprise(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'apply' => ['required', 'boolean'],
+            // Reçoit les dossiers dont le créateur Odoo n'a pas de compte SILARIS ; à défaut, la personne qui lance.
+            'agent_email' => ['nullable', 'email', 'max:255'],
+            'branch_code' => ['nullable', 'string', 'max:32'],
+        ]);
+        $key = RunOdooReprise::key($this->tenant->id());
+        $current = Cache::get($key);
+        abort_if(is_array($current) && $current['status'] === 'running', 409, 'Une reprise est déjà en cours.');
+
+        Cache::put($key, ['status' => 'running', 'apply' => (bool) $data['apply'], 'started_at' => now()->toIso8601String()], now()->addMinutes(10));
+        RunOdooReprise::dispatch($this->tenant->id(), (bool) $data['apply'], $data['agent_email'] ?? (string) $request->user()?->email, $data['branch_code'] ?? null);
+
+        return response()->json(['reprise' => Cache::get($key)], 202);
     }
 
     /**

@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Silaris\Modules\OdooSync\Application\Job\PushShipmentToOdoo;
+use Silaris\Modules\OdooSync\Application\Job\RunOdooReprise;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 
 /*
@@ -134,5 +136,40 @@ it('exige un agent par défaut et une agence', function (): void {
 
     $this->artisan('odoo:reprise', ['tenant' => $slug])->expectsOutputToContain('--agent')->assertFailed();
     $this->artisan('odoo:reprise', ['tenant' => $slug, '--agent' => 'admin@test.local', '--branch' => 'NOPE'])->expectsOutputToContain('--branch')->assertFailed();
+    Http::assertNothingSent();
+});
+
+it('se lance depuis Paramètres › Odoo et en garde le rapport, sans accès au serveur', function (): void {
+    $ids = seedCore();
+    fakeSahaOdoo($ids);
+    $admin = tokenFor($ids['user_admin']);
+
+    // La file est synchrone en test : le rapport est là dès la réponse ; en production l'écran le suit.
+    $this->withToken($admin)->postJson('/api/v1/odoo/reprise', ['apply' => false])
+        ->assertStatus(202)->assertJsonPath('reprise.status', 'done')->assertJsonPath('reprise.apply', false);
+    $output = $this->withToken($admin)->getJson('/api/v1/odoo/reprise')->assertOk()->json('reprise.output');
+    expect($output)->toContain('SIMULATION')->toContain('Dossiers : 4 comptes Odoo · 2 à créer (1 clos, 1 ouverts)')
+        ->and(DB::table('shipments')->count())->toBe(0);
+
+    // Agent par défaut : la personne qui lance (admin), sauf e-mail donné.
+    $this->withToken($admin)->postJson('/api/v1/odoo/reprise', ['apply' => true])->assertJsonPath('reprise.status', 'done');
+    expect(DB::table('shipments')->where('reference', 'EXP2026086')->value('agent_id'))->toBe($ids['user_admin']);
+    Http::assertNotSent(fn ($request) => preg_match('#/(create|write)$#', $request->url()) === 1);
+
+    // Une erreur de la commande remonte dans le rapport.
+    $this->withToken($admin)->postJson('/api/v1/odoo/reprise', ['apply' => false, 'branch_code' => 'NOPE'])
+        ->assertJsonPath('reprise.status', 'failed');
+    expect($this->withToken($admin)->getJson('/api/v1/odoo/reprise')->json('reprise.output'))->toContain('--branch');
+});
+
+it('refuse une seconde reprise en cours et la réserve à qui configure Odoo', function (): void {
+    $ids = seedCore();
+    fakeSahaOdoo($ids);
+
+    $this->withToken(tokenFor($ids['user_transit_agent']))->postJson('/api/v1/odoo/reprise', ['apply' => false])->assertForbidden();
+    $this->app['auth']->forgetGuards();
+
+    Cache::put(RunOdooReprise::key($ids['tenant']), ['status' => 'running', 'apply' => true], 60);
+    $this->withToken(tokenFor($ids['user_admin']))->postJson('/api/v1/odoo/reprise', ['apply' => false])->assertStatus(409);
     Http::assertNothingSent();
 });

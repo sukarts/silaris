@@ -1204,6 +1204,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/odoo/reprise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /v1/odoo/reprise — dernier rapport de reprise (lot 4), en cours ou terminé */
+        get: operations["odoo.reprise"];
+        put?: never;
+        /**
+         * POST /v1/odoo/reprise — reprise des tiers puis des dossiers Odoo (D7), simulée sauf apply.
+         *     Elle tourne dans le worker ; l'écran suit son rapport. Rien n'est jamais écrit dans Odoo
+         */
+        post: operations["odoo.startReprise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/webhooks/odoo/{token}": {
         parameters: {
             query?: never;
@@ -6218,6 +6239,80 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    "odoo.reprise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reprise: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "odoo.startReprise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    apply: boolean;
+                    /**
+                     * Format: email
+                     * @description Reçoit les dossiers dont le créateur Odoo n'a pas de compte SILARIS ; à défaut, la personne qui lance.
+                     */
+                    agent_email?: string | null;
+                    branch_code?: string | null;
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reprise: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            /** @description An error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example Une reprise est déjà en cours.
+                         */
+                        message: string;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
         };
     };
     "controller.odooWebhook": {

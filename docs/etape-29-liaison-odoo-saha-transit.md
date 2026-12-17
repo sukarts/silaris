@@ -126,6 +126,7 @@ Objectif : tiers et dossiers synchronisés. Facturation, achats et caisse contin
   - lien `odoo_entity_maps` posé avec l'empreinte de la version d'Odoo : rien ne repart vers Odoo tant que le dossier ne change pas dans SILARIS ;
   - écartés et signalés : dossier sans client, client non repris (conflit, fiche ignorée), plan inconnu ; dossiers ouverts dans SILARIS absents d'Odoo (ils n'y partiront pas) ;
   - `--apply` fixe la date de mise en service des dossiers à la reprise : un dossier ouvert dans SILARIS ensuite partira dans Odoo dès l'activation des interrupteurs, à faire juste après dans Paramètres › Odoo.
+  - sans accès au Shell Render : Paramètres › Odoo › « Reprise des tiers et dossiers Odoo », boutons **Simuler** et **Lancer la reprise** (droit `odoo.configure`). La même commande tourne dans le worker (file `odoo`, une seule tentative, 85 s au plus sous le `retry_after` de 90 s) ; le rapport s'affiche dans l'écran et reste consultable 30 jours. Agent par défaut : la personne qui lance, sauf e-mail saisi.
 
 ### Lot 5 — Relances SILARIS
 - Tâche quotidienne : dossier resté 5 jours ouvrés à la même étape → notification à l'agent du dossier, administrateurs en copie. Délai paramétrable.

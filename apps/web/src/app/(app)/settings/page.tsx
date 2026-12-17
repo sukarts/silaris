@@ -566,6 +566,7 @@ function OdooTab({ canConfigure }: { canConfigure: boolean }) {
       {/* La clé n'est jamais renvoyée par l'API : le formulaire repart de la connexion enregistrée. */}
       <OdooForm key={connection?.base_url ?? "new"} initial={connection} canConfigure={canConfigure} />
       {connection && <OdooLinks status={data} canConfigure={canConfigure} />}
+      {connection && <OdooReprise canConfigure={canConfigure} />}
     </section>
   );
 }
@@ -701,6 +702,93 @@ function OdooLinks({ status, canConfigure }: { status: OdooStatus; canConfigure:
         Les dossiers partent dans Odoo
       </label>
       {message && <p className="text-[12px] text-ink-2" role="status">{message}</p>}
+    </div>
+  );
+}
+
+interface Reprise {
+  status: "running" | "done" | "failed";
+  apply: boolean;
+  output?: string;
+  finished_at?: string;
+}
+
+/** Étape 29, lot 4 — reprise une fois des tiers puis des dossiers Odoo (D7), simulée puis écrite, sans accès au serveur. */
+function OdooReprise({ canConfigure }: { canConfigure: boolean }) {
+  const queryClient = useQueryClient();
+  const [agent, setAgent] = useState("");
+  const [branch, setBranch] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+
+  const { data: reprise } = useQuery({
+    queryKey: ["odoo-reprise"],
+    queryFn: async () => ((await rawApi.GET("/v1/odoo/reprise")).data as { reprise: Reprise | null }).reprise,
+    // Elle tourne dans le worker : l'écran suit son rapport jusqu'à la fin.
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 2000 : false),
+  });
+
+  const start = useMutation({
+    mutationFn: async (apply: boolean) => {
+      const { data, error } = await rawApi.POST("/v1/odoo/reprise", {
+        body: { apply, agent_email: agent || null, branch_code: branch || null },
+      });
+      if (error) throw new Error(problemMessage(error));
+      return (data as { reprise: Reprise | null }).reprise;
+    },
+    onSuccess: (r) => {
+      setMessage(null);
+      queryClient.setQueryData(["odoo-reprise"], r);
+    },
+    onError: (e) => setMessage(e.message),
+  });
+
+  const running = reprise?.status === "running" || start.isPending;
+  const label = reprise?.apply ? "Reprise" : "Simulation";
+
+  return (
+    <div className="mt-6 flex flex-col gap-3 border-t border-line pt-5">
+      <h3 className="text-sm font-bold">Reprise des tiers et dossiers Odoo</h3>
+      <p className="text-xs text-ink-3">
+        À faire une fois, avant d&apos;activer les options ci-dessus : SILARIS reprend les clients et fournisseurs d&apos;Odoo, puis
+        ses dossiers. La simulation n&apos;écrit rien ; la reprise n&apos;écrit que dans SILARIS, jamais dans Odoo, et se relance
+        sans doublon. L&apos;agent par défaut reçoit les dossiers dont le créateur Odoo n&apos;a pas de compte SILARIS.
+      </p>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Agent par défaut (e-mail)">
+          <input type="email" value={agent} disabled={!canConfigure} placeholder="Vous, si laissé vide"
+            onChange={(e) => setAgent(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Code de l'agence">
+          <input maxLength={32} value={branch} disabled={!canConfigure} placeholder="Si plusieurs agences"
+            onChange={(e) => setBranch(e.target.value)} className={`${inputClass} mono`} />
+        </Field>
+      </div>
+      {canConfigure && (
+        <div className="flex gap-2">
+          <button type="button" onClick={() => start.mutate(false)} disabled={running} className={buttonSecondary}>
+            Simuler
+          </button>
+          <button type="button" disabled={running} className={buttonPrimary}
+            onClick={() => window.confirm("Écrire la reprise dans SILARIS ? Rien n'est écrit dans Odoo.") && start.mutate(true)}>
+            Lancer la reprise
+          </button>
+        </div>
+      )}
+      {message && <p className="text-[12px] text-ink-2" role="status">{message}</p>}
+      {reprise && (
+        <div className="flex flex-col gap-1">
+          <p className="text-[12px] text-ink-2" role="status">
+            {reprise.status === "running"
+              ? `${label} en cours…`
+              : `${label} ${reprise.status === "done" ? "terminée" : "en échec"}${reprise.finished_at ? ` le ${new Date(reprise.finished_at).toLocaleString("fr-FR")}` : ""}`}
+          </p>
+          {reprise.output && (
+            <pre className="mono max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-3 text-[11px] leading-relaxed">
+              {reprise.output}
+            </pre>
+          )}
+        </div>
+      )}
     </div>
   );
 }
