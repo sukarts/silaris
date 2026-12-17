@@ -15,7 +15,7 @@ use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
 final class ShipmentTranslator
 {
     /** Plan analytique par mode : 5 maritime, 7 aérien, 9 terrestre, 10 divers. entity_config.analytic_plans les remplace. */
-    private const PLANS = ['sea_fcl' => 5, 'sea_lcl' => 5, 'air' => 7, 'road' => 9, 'multimodal' => 10];
+    public const PLANS = ['sea_fcl' => 5, 'sea_lcl' => 5, 'air' => 7, 'road' => 9, 'multimodal' => 10];
 
     /** Étape SILARIS → x_etape ; les autres étapes valent « ouvert », un dossier clos « solde ». entity_config.step_map les remplace. */
     private const STEPS = ['customs' => 'douane', 'delivery' => 'livre', 'closure' => 'livre'];

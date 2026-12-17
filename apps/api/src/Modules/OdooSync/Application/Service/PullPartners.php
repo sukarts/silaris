@@ -6,6 +6,8 @@ namespace Silaris\Modules\OdooSync\Application\Service;
 
 use Illuminate\Support\Facades\DB;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
+use Silaris\Modules\OdooSync\Application\Translator\ShipmentTranslator;
+use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClientFactory;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Throwable;
@@ -56,28 +58,75 @@ final readonly class PullPartners
     }
 
     /**
+     * Reprise (lot 4) : toutes les fiches de tête, simulées ou écrites. Rejouable : une fiche déjà
+     * reliée est mise à jour. Le rattrapage horaire repart de la dernière fiche lue.
+     *
+     * @return list<array{odoo_id: int, odoo_name: string, action: string, code: ?string, party_id: ?string, message: ?string}>
+     */
+    public function reprise(bool $write): array
+    {
+        $client = $this->factory->forCurrentTenant();
+        $tags = $this->tags($client);
+        $rows = [];
+        $codes = [];   // code => fiche Odoo qui le porte dans cette reprise
+        $parties = []; // tiers SILARIS déjà attribués dans cette reprise
+        $until = null;
+
+        foreach ($this->fetch($client, []) as $partner) {
+            $until = max($until ?? '', (string) $partner['write_date']);
+            $row = ['odoo_id' => (int) $partner['id'], 'odoo_name' => trim((string) $partner['name']), 'action' => 'ignored', 'code' => null, 'party_id' => null, 'message' => null];
+
+            try {
+                $plan = $this->plan($partner, $tags);
+                if ($plan !== null) {
+                    if ($plan['party'] !== null && isset($parties[$plan['party']->id])) {
+                        $plan['party'] = null; // deux fiches Odoo pour un même tiers SILARIS : la seconde est créée
+                    }
+                    $row['code'] = $plan['code'];
+                    $taken = $codes[$plan['code']] ?? null;
+                    $row['message'] = $plan['conflict'] ?? ($taken !== null && $taken !== $row['odoo_id']
+                        ? "Le code {$plan['code']} est aussi porté par la fiche Odoo n° {$taken}."
+                        : (str_starts_with($plan['code'], 'ODOO-') ? 'Nom sans code à 3 chiffres : code provisoire.' : null));
+                    $row['action'] = match (true) {
+                        $plan['conflict'] !== null, $taken !== null && $taken !== $row['odoo_id'] => 'conflict',
+                        $plan['party'] === null => 'create',
+                        $plan['party']->odoo_id === $row['odoo_id'] => 'update',
+                        default => 'link',
+                    };
+                    $codes[$plan['code']] ??= $row['odoo_id'];
+                    if ($plan['party'] !== null) {
+                        $parties[$plan['party']->id] = true;
+                        $row['party_id'] = (string) $plan['party']->id;
+                    }
+                    if ($write && $row['action'] !== 'conflict') {
+                        $this->write($partner, $plan);
+                    }
+                }
+            } catch (Throwable $e) {
+                [$row['action'], $row['message']] = ['failed', $e->getMessage()];
+            }
+            $rows[] = $row;
+        }
+
+        if ($write && $until !== null) {
+            $config = $this->config();
+            DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())
+                ->update(['entity_config' => json_encode(['partners_pulled_until' => $until] + $config)]);
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param  list<array{0: string, 1: string, 2: mixed}>  $domain
      */
     private function pull(array $domain, ?string &$until = null): int
     {
         $client = $this->factory->forCurrentTenant();
-
-        /** @var array<int, string> $tags */
-        $tags = array_column(
-            $client->call('res.partner.category', 'search_read', ['domain' => [['name', 'in', self::ROLE_TAGS]], 'fields' => ['name']]),
-            'name',
-            'id',
-        );
-
-        // Fiches de tête seulement (les contacts rattachés restent dans Odoo), archivées comprises.
-        $partners = $client->call('res.partner', 'search_read', [
-            'domain' => [['parent_id', '=', false], ['active', 'in', [true, false]], ...$domain],
-            'fields' => self::FIELDS,
-            'order' => 'write_date asc',
-        ]);
+        $tags = $this->tags($client);
 
         $count = 0;
-        foreach ($partners as $partner) {
+        foreach ($this->fetch($client, $domain) as $partner) {
             try {
                 $count += $this->apply($partner, $tags) ? 1 : 0;
             } catch (Throwable $e) {
@@ -90,11 +139,59 @@ final readonly class PullPartners
         return $count;
     }
 
+    /** @return array<int, string> */
+    private function tags(OdooClient $client): array
+    {
+        return array_column(
+            $client->call('res.partner.category', 'search_read', ['domain' => [['name', 'in', self::ROLE_TAGS]], 'fields' => ['name']]),
+            'name',
+            'id',
+        );
+    }
+
+    /**
+     * Fiches de tête seulement (les contacts rattachés restent dans Odoo), archivées comprises.
+     *
+     * @param  list<array{0: string, 1: string, 2: mixed}>  $domain
+     * @return list<array<string, mixed>>
+     */
+    private function fetch(OdooClient $client, array $domain): array
+    {
+        return $client->call('res.partner', 'search_read', [
+            'domain' => [['parent_id', '=', false], ['active', 'in', [true, false]], ...$domain],
+            'fields' => self::FIELDS,
+            'order' => 'write_date asc',
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $partner
      * @param  array<int, string>  $tags
      */
     private function apply(array $partner, array $tags): bool
+    {
+        $plan = $this->plan($partner, $tags);
+        if ($plan === null) {
+            return false;
+        }
+        if ($plan['conflict'] !== null) {
+            $this->logger->log('party', $plan['party']?->id, 'pull', 'conflict', ['odoo_id' => $partner['id']], $plan['conflict']);
+
+            return false;
+        }
+        $this->write($partner, $plan);
+
+        return true;
+    }
+
+    /**
+     * Ce que devient la fiche Odoo dans SILARIS ; null si ce n'est pas un tiers commercial.
+     *
+     * @param  array<string, mixed>  $partner
+     * @param  array<int, string>  $tags
+     * @return array{type: string, supplier: bool, code: string, name: string, party: ?PartyModel, conflict: ?string}|null
+     */
+    private function plan(array $partner, array $tags): ?array
     {
         $roles = array_values(array_intersect_key($tags, array_flip((array) $partner['category_id'])));
         // Sans étiquette (fiches antérieures au lot 0), les rangs Odoo disent le rôle.
@@ -102,7 +199,7 @@ final readonly class PullPartners
         $isSupplier = in_array('Fournisseur', $roles, true) || ($roles === [] && $partner['supplier_rank'] > 0);
         $isProspect = in_array('Prospect', $roles, true);
         if (! $isClient && ! $isSupplier && ! $isProspect) {
-            return false; // salarié, société elle-même, contact isolé : pas un tiers commercial
+            return null; // salarié, société elle-même, contact isolé : pas un tiers commercial
         }
 
         $type = $isClient ? 'client' : ($isProspect ? 'prospect' : 'supplier');
@@ -113,17 +210,28 @@ final readonly class PullPartners
             ? [$m[1], trim($m[2])]
             : ['ODOO-'.$partner['id'], $fullName];
 
+        // Fiche déjà reliée, sinon tiers SILARIS non relié de même code, puis de même nom (tiers
+        // saisis dans SILARIS avant la liaison, sous un code CLI-… ou fournisseur).
         $party = PartyModel::withTrashed()->where('odoo_id', $partner['id'])->first()
-            ?? PartyModel::withTrashed()->where('code', $code)->whereNull('odoo_id')->first();
+            ?? PartyModel::withTrashed()->where('code', $code)->whereNull('odoo_id')->first()
+            ?? (ShipmentTranslator::normalizeRef($name) === '' ? null : PartyModel::withTrashed()->whereNull('odoo_id')->orderBy('created_at')
+                ->whereRaw("regexp_replace(upper(name), '[^A-Z0-9]', '', 'g') = ?", [ShipmentTranslator::normalizeRef($name)])->first());
 
-        if (PartyModel::withTrashed()->where('code', $code)->when($party, fn ($q) => $q->whereKeyNot($party->id))->exists()) {
-            $this->logger->log('party', $party?->id, 'pull', 'conflict', ['odoo_id' => $partner['id']],
-                "Le code {$code} est déjà porté par une autre fiche : « {$fullName} » n'est pas reprise.");
+        $conflict = PartyModel::withTrashed()->where('code', $code)->when($party, fn ($q) => $q->whereKeyNot($party->id))->exists()
+            ? "Le code {$code} est déjà porté par une autre fiche : « {$fullName} » n'est pas reprise."
+            : null;
 
-            return false;
-        }
+        return ['type' => $type, 'supplier' => $isSupplier, 'code' => $code, 'name' => $name, 'party' => $party, 'conflict' => $conflict];
+    }
 
-        $party ??= new PartyModel;
+    /**
+     * @param  array<string, mixed>  $partner
+     * @param  array{type: string, supplier: bool, code: string, name: string, party: ?PartyModel, conflict: ?string}  $plan
+     */
+    private function write(array $partner, array $plan): void
+    {
+        ['type' => $type, 'supplier' => $isSupplier, 'code' => $code, 'name' => $name] = $plan;
+        $party = $plan['party'] ?? new PartyModel;
         $becomesClient = $party->exists && $party->type === 'prospect' && $type === 'client';
 
         DB::transaction(function () use ($party, $partner, $type, $isSupplier, $code, $name, $becomesClient): void {
@@ -157,8 +265,6 @@ final readonly class PullPartners
                 ]);
             }
         });
-
-        return true;
     }
 
     /** @return array<string, mixed> */
