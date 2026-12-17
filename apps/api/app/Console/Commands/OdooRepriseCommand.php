@@ -44,17 +44,18 @@ class OdooRepriseCommand extends Command
             $branches = tenantTable('branches')->where('is_active', true)
                 ->when($this->option('branch'), fn ($q, $code) => $q->where('code', $code))->pluck('id');
             if ($agentId === null) {
-                $this->error("Précisez --agent=<e-mail d'un utilisateur actif> : il reçoit les dossiers dont le créateur Odoo n'a pas de compte SILARIS.");
+                $this->error("Précisez l'agent par défaut (--agent=<e-mail d'un utilisateur actif>) : il reçoit les dossiers dont le créateur Odoo n'a pas de compte SILARIS.");
 
                 return self::FAILURE;
             }
             if ($branches->count() !== 1) {
-                $this->error('Précisez --branch=<code> : agence des dossiers repris.');
+                $codes = tenantTable('branches')->where('is_active', true)->orderBy('code')->pluck('code')->implode(', ');
+                $this->error("Précisez le code de l'agence des dossiers repris (--branch=<code>). Agences actives : {$codes}.");
 
                 return self::FAILURE;
             }
 
-            $this->info($apply ? 'Reprise Odoo — écriture' : 'Reprise Odoo — SIMULATION (relancez avec --apply pour écrire)');
+            $this->info($apply ? 'Reprise Odoo — écriture' : 'Reprise Odoo — SIMULATION : rien n\'est écrit (--apply ou « Lancer la reprise » pour écrire)');
 
             $tiers = $partners->reprise($apply);
             $this->tiers($tiers);
