@@ -41,16 +41,19 @@ class OdooController
     /** PUT /v1/odoo/config — configuration de la connexion (credentials chiffrés). */
     public function configure(Request $request): JsonResponse
     {
+        $extraHosts = array_map(fn (string $host): string => '|'.preg_quote(strtolower($host), '#'), config('accounting.odoo_extra_hosts'));
         $data = $request->validate([
-            'base_url' => ['required', 'url', 'starts_with:https://,http://localhost'],
+            // Le serveur appelle cette adresse : l'offre Odoo (en ligne, Odoo.sh) ou un domaine client admis, jamais une adresse interne.
+            'base_url' => ['required', 'regex:#^https://(([a-z0-9-]+\.)+odoo\.com'.implode('', $extraHosts).')/?$#'],
             'database' => ['required', 'string', 'max:128'],
             'username' => ['required', 'string', 'max:128'],
             'api_key' => ['required', 'string', 'max:256'],
-            'odoo_version' => ['sometimes', 'in:16,17,18'],
-        ]);
+            // L'API JSON-2 n'existe qu'à partir d'Odoo 19.
+            'odoo_version' => ['sometimes', 'integer', 'min:19'],
+        ], ['base_url.regex' => "L'adresse doit être celle d'une base Odoo en ligne (https://nom.odoo.com) ou un domaine admis par SILARIS."]);
 
         // Test de connexion avant enregistrement.
-        $client = new OdooClient(rtrim($data['base_url'], '/'), $data['database'], $data['username'], $data['api_key']);
+        $client = new OdooClient(rtrim($data['base_url'], '/'), $data['database'], $data['api_key']);
         $healthy = $client->healthcheck();
 
         DB::table('odoo_connections')->updateOrInsert(
@@ -61,7 +64,7 @@ class OdooController
                 'database' => $data['database'],
                 'username' => $data['username'],
                 'api_key' => Crypt::encryptString($data['api_key']),
-                'odoo_version' => $data['odoo_version'] ?? '17',
+                'odoo_version' => (string) ($data['odoo_version'] ?? 19),
                 'is_active' => $healthy,
                 'health_status' => $healthy ? 'healthy' : 'down',
                 'last_healthcheck_at' => now(),

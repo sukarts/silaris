@@ -27,7 +27,6 @@ final readonly class OdooClientFactory
         return new OdooClient(
             baseUrl: rtrim($connection->base_url, '/'),
             database: $connection->database,
-            username: $connection->username,
             apiKey: Crypt::decryptString($connection->api_key),
         );
     }

@@ -63,7 +63,7 @@ class PushInvoiceToOdoo implements ShouldQueue
             $partnerId = $map->odooIdOf('party', $invoice->party_id);
             if ($partnerId === null) {
                 $party = PartyModel::with(['addresses', 'contacts'])->findOrFail($invoice->party_id);
-                $partnerId = (int) $client->execute('res.partner', 'create', [$partyTranslator->toOdoo($party)]);
+                $partnerId = $client->create('res.partner', $partyTranslator->toOdoo($party));
                 $map->remember('party', $party->id, 'res.partner', $partnerId, 'push', $partyTranslator->checksum($party));
                 $party->updateQuietly(['odoo_id' => $partnerId]);
             }
@@ -79,7 +79,7 @@ class PushInvoiceToOdoo implements ShouldQueue
             $payload = $translator->toOdoo($invoice, $partnerId, $taxMap);
 
             // 3. Devise résolue par code ISO.
-            $currencyIds = $client->execute('res.currency', 'search', [[['name', '=', $invoice->currency_code]]], ['limit' => 1]);
+            $currencyIds = $client->call('res.currency', 'search', ['domain' => [['name', '=', $invoice->currency_code]], 'limit' => 1]);
             if (is_array($currencyIds) && $currencyIds !== []) {
                 $payload['currency_id'] = (int) $currencyIds[0];
             } else {
@@ -91,10 +91,10 @@ class PushInvoiceToOdoo implements ShouldQueue
             if ($existingId !== null) {
                 $updatePayload = $payload;
                 unset($updatePayload['invoice_line_ids'], $updatePayload['move_type']);
-                $client->execute('account.move', 'write', [[$existingId], $updatePayload]);
+                $client->write('account.move', $existingId, $updatePayload);
                 $odooId = $existingId;
             } else {
-                $odooId = (int) $client->execute('account.move', 'create', [$payload]);
+                $odooId = $client->create('account.move', $payload);
             }
 
             $map->remember('invoice', $invoice->id, 'account.move', $odooId, 'push');

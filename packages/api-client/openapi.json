@@ -5532,7 +5532,8 @@
                                 "properties": {
                                     "base_url": {
                                         "type": "string",
-                                        "format": "uri"
+                                        "description": "Le serveur appelle cette adresse : l'offre Odoo (en ligne, Odoo.sh) ou un domaine client admis, jamais une adresse interne.",
+                                        "pattern": "#^https://(([a-z0-9-]+\\.)+odoo\\.com|odoo\\.sahatransit\\.com)/?$#"
                                     },
                                     "database": {
                                         "type": "string",
@@ -5547,12 +5548,9 @@
                                         "maxLength": 256
                                     },
                                     "odoo_version": {
-                                        "type": "string",
-                                        "enum": [
-                                            "16",
-                                            "17",
-                                            "18"
-                                        ]
+                                        "type": "integer",
+                                        "description": "L'API JSON-2 n'existe qu'\u00e0 partir d'Odoo 19.",
+                                        "minimum": 19
                                     }
                                 },
                                 "required": [

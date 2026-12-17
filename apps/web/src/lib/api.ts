@@ -31,6 +31,7 @@ export const rawApi = {
   GET: api.GET as unknown as RawCall,
   POST: api.POST as unknown as RawCall,
   PATCH: api.PATCH as unknown as RawCall,
+  PUT: api.PUT as unknown as RawCall,
   DELETE: api.DELETE as unknown as RawCall,
 };
 

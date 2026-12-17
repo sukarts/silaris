@@ -6018,13 +6018,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** Format: uri */
+                    /** @description Le serveur appelle cette adresse : l'offre Odoo (en ligne, Odoo.sh) ou un domaine client admis, jamais une adresse interne. */
                     base_url: string;
                     database: string;
                     username: string;
                     api_key: string;
-                    /** @enum {string} */
-                    odoo_version?: "16" | "17" | "18";
+                    /** @description L'API JSON-2 n'existe qu'à partir d'Odoo 19. */
+                    odoo_version?: number;
                 };
             };
         };
