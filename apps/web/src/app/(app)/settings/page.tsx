@@ -30,7 +30,7 @@ interface Company {
   currency_code: string;
   address: { line1?: string; city?: string; country?: string } | null;
   invoice_settings: { number_format?: string; footer?: string } | null;
-  shipment_settings: { reference_format?: string; reference_prefix?: string } | null;
+  shipment_settings: { reference_format?: string; reference_prefix?: string; road_reference_code?: string | null } | null;
   // La clé d'API n'est jamais renvoyée (chiffrée, masquée) ; on sait seulement
   // si elle est posée, pour l'afficher comme configurée sans la révéler.
   fne_settings: { ncc?: string; point_of_sale?: string; establishment?: string; regime?: string; tax_center?: string; enabled?: boolean } | null;
@@ -40,6 +40,7 @@ interface Company {
 }
 
 const FORMAT_PRESETS = [
+  { format: "{DIRECTION}{YEAR}{SEQ:3}", label: "IMP2027001 / EXP2027001 — sens + année, sans séparateur" },
   { format: "{DIRECTION}-{YEAR}-{SEQ:5}", label: "IMP-2026-00128 / EXP-2026-00128 — sens + année" },
   { format: "{COMPANY}-{DIRECTION}-{YEAR}-{SEQ:4}", label: "TAL-IMP-2026-0128 — société + sens + année" },
   { format: "{COMPANY}-{YEAR}-{SEQ:5}", label: "TAL-2026-00128 — code société + année" },
@@ -77,6 +78,7 @@ function CompanyTab({ company, canUpdate }: { company: Company; canUpdate: boole
     country: company.address?.country ?? "",
     reference_format: company.shipment_settings?.reference_format ?? "{COMPANY}-{YEAR}-{SEQ:5}",
     reference_prefix: company.shipment_settings?.reference_prefix ?? company.code,
+    road_reference_code: company.shipment_settings?.road_reference_code ?? "",
     invoice_format: company.invoice_settings?.number_format ?? "F-{YEAR}-{SEQ:4}",
     footer: company.invoice_settings?.footer ?? "",
     fne_ncc: company.fne_settings?.ncc ?? "",
@@ -117,7 +119,11 @@ function CompanyTab({ company, canUpdate }: { company: Company; canUpdate: boole
           currency_code: form.currency_code,
           address: { line1: form.line1, city: form.city, country: form.country },
           invoice_settings: { ...company.invoice_settings, number_format: form.invoice_format, footer: form.footer },
-          shipment_settings: { reference_format: form.reference_format, reference_prefix: form.reference_prefix },
+          shipment_settings: {
+            reference_format: form.reference_format,
+            reference_prefix: form.reference_prefix,
+            road_reference_code: form.road_reference_code || null,
+          },
           fne_settings: {
             ncc: form.fne_ncc || null,
             point_of_sale: form.fne_point_of_sale || null,
@@ -208,6 +214,14 @@ function CompanyTab({ company, canUpdate }: { company: Company; canUpdate: boole
               )}
             </select>
           </Field>
+          <Field label="Code des dossiers terrestres">
+            <input maxLength={4} value={form.road_reference_code} placeholder="TER" disabled={!canUpdate}
+              onChange={(e) => setForm({ ...form, road_reference_code: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
+              className={`${inputClass} mono`} />
+          </Field>
+          <p className="self-end pb-2 text-xs text-ink-3 md:col-span-2">
+            Facultatif : un dossier routier prend ce code à la place du sens, avec sa propre série (TER2027001).
+          </p>
           <div className="md:col-span-3">
             <span className="text-[10px] uppercase tracking-wide text-ink-3">Aperçu du prochain dossier</span>
             <div className="flex flex-wrap gap-x-10 gap-y-2 pt-1">
@@ -519,6 +533,7 @@ interface OdooConnection {
 interface OdooStatus {
   connection: OdooConnection | null;
   partners_from_odoo: boolean;
+  shipments_to_odoo: boolean;
   webhook_configured: boolean;
 }
 
@@ -550,7 +565,7 @@ function OdooTab({ canConfigure }: { canConfigure: boolean }) {
       </p>
       {/* La clé n'est jamais renvoyée par l'API : le formulaire repart de la connexion enregistrée. */}
       <OdooForm key={connection?.base_url ?? "new"} initial={connection} canConfigure={canConfigure} />
-      {connection && <OdooPartners status={data} canConfigure={canConfigure} />}
+      {connection && <OdooLinks status={data} canConfigure={canConfigure} />}
     </section>
   );
 }
@@ -609,15 +624,15 @@ function OdooForm({ initial, canConfigure }: { initial: OdooConnection | null; c
   );
 }
 
-/** Étape 29, D2 — tiers tenus dans Odoo : interrupteur et adresse du webhook Odoo. */
-function OdooPartners({ status, canConfigure }: { status: OdooStatus; canConfigure: boolean }) {
+/** Étape 29 — tiers tenus dans Odoo (D2, webhook) et dossiers envoyés dans Odoo (D1). */
+function OdooLinks({ status, canConfigure }: { status: OdooStatus; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const toggle = useMutation({
-    mutationFn: async (enabled: boolean) => {
-      const { error } = await rawApi.PUT("/v1/odoo/partners", { body: { enabled } });
+    mutationFn: async ({ path, enabled }: { path: "/v1/odoo/partners" | "/v1/odoo/shipments"; enabled: boolean }) => {
+      const { error } = await rawApi.PUT(path, { body: { enabled } });
       if (error) throw new Error(problemMessage(error));
     },
     onSuccess: () => {
@@ -650,7 +665,7 @@ function OdooPartners({ status, canConfigure }: { status: OdooStatus; canConfigu
       </p>
       <label className="flex items-center gap-2 text-[13px]">
         <input type="checkbox" checked={status.partners_from_odoo} disabled={!canConfigure || toggle.isPending}
-          onChange={(e) => toggle.mutate(e.target.checked)} />
+          onChange={(e) => toggle.mutate({ path: "/v1/odoo/partners", enabled: e.target.checked })} />
         Les fiches tiers viennent d&apos;Odoo
       </label>
       <p className="text-xs text-ink-3">
@@ -674,6 +689,17 @@ function OdooPartners({ status, canConfigure }: { status: OdooStatus; canConfigu
           </button>
         </div>
       )}
+      <h3 className="pt-3 text-sm font-bold">Dossiers envoyés dans Odoo</h3>
+      <p className="text-xs text-ink-3">
+        Activé, chaque dossier ouvert ensuite devient son compte analytique Odoo (numéro, client, plan, type, BL, navire,
+        étape, conteneurs) et le suit à chaque étape. Avant toute ouverture, Odoo contrôle le crédit du client : s&apos;il
+        refuse, le dossier n&apos;est pas ouvert et son message s&apos;affiche. Les dossiers déjà ouverts sont repris à part.
+      </p>
+      <label className="flex items-center gap-2 text-[13px]">
+        <input type="checkbox" checked={status.shipments_to_odoo} disabled={!canConfigure || toggle.isPending}
+          onChange={(e) => toggle.mutate({ path: "/v1/odoo/shipments", enabled: e.target.checked })} />
+        Les dossiers partent dans Odoo
+      </label>
       {message && <p className="text-[12px] text-ink-2" role="status">{message}</p>}
     </div>
   );

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
+use Silaris\Modules\OdooSync\Application\Service\ShipmentsToOdoo;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 
@@ -27,6 +28,7 @@ class OdooController
         return response()->json([
             'connection' => $connection,
             'partners_from_odoo' => PartnersFromOdoo::enabled($this->tenant->id()),
+            'shipments_to_odoo' => ShipmentsToOdoo::enabled($this->tenant->id()),
             'webhook_configured' => DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->whereNotNull('webhook_token_hash')->exists(),
             'health' => DB::table('v_odoo_sync_health')->where('tenant_id', $this->tenant->id())->get(),
             'dead_letters' => DB::table('odoo_sync_logs')
@@ -86,15 +88,33 @@ class OdooController
     public function partners(Request $request): JsonResponse
     {
         $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $this->mergeConfig(['partners_from_odoo' => (bool) $enabled]);
+
+        return response()->json(['partners_from_odoo' => (bool) $enabled]);
+    }
+
+    /** PUT /v1/odoo/shipments — D1 : les dossiers partent dans Odoo ; seuls ceux ouverts ensuite y sont créés. */
+    public function shipments(Request $request): JsonResponse
+    {
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $this->mergeConfig(['shipments_to_odoo' => $enabled], $enabled ? ['shipments_to_odoo_since' => now()->toIso8601String()] : []);
+
+        return response()->json(['shipments_to_odoo' => $enabled]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values  valeurs imposées
+     * @param  array<string, mixed>  $defaults  valeurs posées une fois, jamais remplacées
+     */
+    private function mergeConfig(array $values, array $defaults = []): void
+    {
         $config = DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->value('entity_config');
         abort_if($config === null, 422, "Configurer d'abord la connexion Odoo.");
 
         DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->update([
-            'entity_config' => json_encode(['partners_from_odoo' => (bool) $enabled] + (array) json_decode((string) $config, true)),
+            'entity_config' => json_encode($values + (array) json_decode((string) $config, true) + $defaults),
             'updated_at' => now(),
         ]);
-
-        return response()->json(['partners_from_odoo' => (bool) $enabled]);
     }
 
     /**

@@ -5486,6 +5486,9 @@
                                         "partners_from_odoo": {
                                             "type": "boolean"
                                         },
+                                        "shipments_to_odoo": {
+                                            "type": "boolean"
+                                        },
                                         "webhook_configured": {
                                             "type": "boolean"
                                         },
@@ -5511,6 +5514,7 @@
                                     "required": [
                                         "connection",
                                         "partners_from_odoo",
+                                        "shipments_to_odoo",
                                         "webhook_configured",
                                         "health",
                                         "dead_letters",
@@ -5638,6 +5642,62 @@
                                     },
                                     "required": [
                                         "partners_from_odoo"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/odoo/shipments": {
+            "put": {
+                "operationId": "odoo.shipments",
+                "summary": "PUT /v1/odoo/shipments \u2014 D1 : les dossiers partent dans Odoo ; seuls ceux ouverts ensuite y sont cr\u00e9\u00e9s",
+                "tags": [
+                    "Odoo"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "enabled": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "enabled"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "shipments_to_odoo": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "shipments_to_odoo"
                                     ]
                                 }
                             }
@@ -6123,6 +6183,13 @@
                                                     "null"
                                                 ],
                                                 "maxLength": 16
+                                            },
+                                            "road_reference_code": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ],
+                                                "pattern": "^[A-Z]{2,4}$"
                                             }
                                         }
                                     },
@@ -16080,6 +16147,15 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "also_supplier": {
+                        "type": "string"
+                    },
+                    "archived_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -16104,7 +16180,9 @@
                     "kind",
                     "industry",
                     "ncc",
-                    "tax_regime"
+                    "tax_regime",
+                    "also_supplier",
+                    "archived_at"
                 ],
                 "title": "PartyModel"
             },

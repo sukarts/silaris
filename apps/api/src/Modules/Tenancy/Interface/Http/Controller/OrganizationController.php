@@ -53,6 +53,7 @@ class OrganizationController
             'shipment_settings' => ['sometimes', 'array'],
             'shipment_settings.reference_format' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/\\{SEQ:[1-9]\\}/'],
             'shipment_settings.reference_prefix' => ['sometimes', 'nullable', 'string', 'max:16'],
+            'shipment_settings.road_reference_code' => ['sometimes', 'nullable', 'regex:/^[A-Z]{2,4}$/'],
             'is_active' => ['sometimes', 'boolean'],
             // Identifiants FNE de la société. La clé d'API n'est acceptée que si
             // elle est fournie — omise, elle reste inchangée ; elle ne ressort

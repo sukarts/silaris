@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Silaris\Modules\OdooSync\Application\Service\ClientCredit;
 use Silaris\Modules\Shared\Application\Bus\CommandBus;
 use Silaris\Modules\Shared\Application\Bus\QueryBus;
 use Silaris\Modules\Shipment\Application\Command\AdvanceWorkflowStep\AdvanceWorkflowStepCommand;
@@ -36,6 +37,7 @@ class ShipmentController
         private readonly WorkflowDefinitionProvider $workflows,
         private readonly WorkflowEngine $workflow,
         private readonly StepApprovalService $approvals,
+        private readonly ClientCredit $credit,
     ) {}
 
     /** GET /api/v1/shipments — liste paginée (curseur) sur read model. */
@@ -55,6 +57,8 @@ class ShipmentController
     public function store(StoreShipmentRequest $request): JsonResponse
     {
         $data = $request->validated();
+        // D13 : Odoo juge le crédit du client avant toute ouverture, hors transaction.
+        $this->credit->assertOpenable($data['client_id'], ClientCredit::quoteAmount($data['quote_id'] ?? null));
 
         $id = $this->commands->dispatch(new CreateShipmentCommand(
             clientId: $data['client_id'],

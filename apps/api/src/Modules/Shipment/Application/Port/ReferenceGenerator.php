@@ -10,5 +10,5 @@ namespace Silaris\Modules\Shipment\Application\Port;
  */
 interface ReferenceGenerator
 {
-    public function nextShipmentReference(string $branchId, string $direction = 'import'): string;
+    public function nextShipmentReference(string $branchId, string $direction = 'import', ?string $mode = null): string;
 }

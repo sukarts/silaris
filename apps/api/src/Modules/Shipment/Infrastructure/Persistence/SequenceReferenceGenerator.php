@@ -22,6 +22,9 @@ use Silaris\Modules\Tenancy\Infrastructure\Persistence\Model\CompanyModel;
  * comptée par sens : sans cela la série IMP présenterait des trous à chaque
  * dossier export intercalé, ce qu'un contrôle fiscal lit comme une pièce
  * manquante.
+ *
+ * Code propre au terrestre (shipment_settings.road_reference_code, ex. TER chez SAHA) : un dossier
+ * routier prend ce code à la place du sens, avec sa propre série.
  */
 final readonly class SequenceReferenceGenerator implements ReferenceGenerator
 {
@@ -32,7 +35,7 @@ final readonly class SequenceReferenceGenerator implements ReferenceGenerator
 
     public function __construct(private TenantContext $tenant) {}
 
-    public function nextShipmentReference(string $branchId, string $direction = 'import'): string
+    public function nextShipmentReference(string $branchId, string $direction = 'import', ?string $mode = null): string
     {
         $branch = BranchModel::with('company')->findOrFail($branchId);
         /** @var CompanyModel $company */
@@ -42,7 +45,8 @@ final readonly class SequenceReferenceGenerator implements ReferenceGenerator
         $settings = $company->shipment_settings ?? [];
         $format = (string) ($settings['reference_format'] ?? self::DEFAULT_FORMAT);
         $prefix = (string) ($settings['reference_prefix'] ?? $company->code);
-        $directionCode = self::directionCode($direction);
+        $roadCode = (string) ($settings['road_reference_code'] ?? '');
+        $directionCode = $mode === 'road' && $roadCode !== '' ? $roadCode : self::directionCode($direction);
 
         // Compteur par sens seulement lorsque le sens figure dans la référence,
         // pour que chaque série reste continue.
