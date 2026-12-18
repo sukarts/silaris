@@ -78,7 +78,7 @@ it('simule la reprise sans rien écrire et en signale les anomalies', function (
         ->expectsOutputToContain('SIMULATION')
         ->expectsOutputToContain('Tiers : 5 fiches Odoo · 2 à créer · 0 déjà reliés · 1 reliés à un tiers SILARIS existant · 1 ignorés (ni client ni fournisseur) · 1 en conflit')
         ->expectsOutputToContain('[create] CMA CGM — Sans code à 3 chiffres : code provisoire.')
-        ->expectsOutputToContain('[conflict] 012 DOUBLON — Le code 012 est aussi porté par la fiche Odoo n° 101.')
+        ->expectsOutputToContain('[conflict] 012 DOUBLON — Le code CLI-012 est aussi porté par la fiche Odoo n° 101 « 012 ACME IMPORT ».')
         ->expectsOutputToContain('Dossiers : 4 comptes Odoo · 2 à créer (1 clos, 1 ouverts)')
         ->expectsOutputToContain('[skipped] TER2026064 — Client « 012 DOUBLON » non repris')
         ->expectsOutputToContain('[skipped] IMP2026001 — Dossier sans client dans Odoo.')
@@ -97,7 +97,7 @@ it('reprend tiers et dossiers reliés à Odoo, sans rien y écrire, et se rejoue
 
     $run();
 
-    expect(DB::table('parties')->where('id', $ids['client'])->first(['code', 'odoo_id']))->toMatchArray(['code' => '013', 'odoo_id' => 102])
+    expect(DB::table('parties')->where('id', $ids['client'])->first(['code', 'odoo_id']))->toMatchArray(['code' => 'CLI-013', 'odoo_id' => 102])
         ->and(DB::table('parties')->where('odoo_id', 103)->value('code'))->toBe('ODOO-103')
         ->and(DB::table('parties')->where('odoo_id', 104)->exists())->toBeFalse();
 

@@ -75,8 +75,8 @@ it('reprend les fiches Odoo selon les règles du plan (code, rôle, NCC, adresse
     expect(app(PullPartners::class)->changed())->toBe(4);
 
     $party = fn (int $odooId) => DB::table('parties')->where('tenant_id', $ids['tenant'])->where('odoo_id', $odooId)->first();
-    expect($party(10))->code->toBe('097')->name->toBe('ALPHA SARL')->type->toBe('client')->also_supplier->toBeTrue()->ncc->toBe('2200989R')
-        ->and($party(11))->code->toBe('012')->name->toBe('TRANSPORTS BETA')->type->toBe('supplier')->supplier_kind->toBeNull()
+    expect($party(10))->code->toBe('CLI-097')->name->toBe('ALPHA SARL')->type->toBe('client')->also_supplier->toBeTrue()->ncc->toBe('2200989R')
+        ->and($party(11))->code->toBe('FOU-012')->name->toBe('TRANSPORTS BETA')->type->toBe('supplier')->supplier_kind->toBeNull()
         ->and($party(12))->code->toBe('ODOO-12')->type->toBe('prospect')
         ->and($party(13))->toBeNull()
         ->and($party(14))->type->toBe('client')->archived_at->not->toBeNull()
@@ -92,7 +92,7 @@ it('reprend les fiches Odoo selon les règles du plan (code, rôle, NCC, adresse
         odooPartner(15, '097 DOUBLON', [1], ['write_date' => '2026-12-17 12:00:00']),
     ];
     expect(app(PullPartners::class)->changed())->toBe(1)
-        ->and($party(12))->code->toBe('098')->type->toBe('client')->converted_from_prospect_at->not->toBeNull()
+        ->and($party(12))->code->toBe('CLI-098')->type->toBe('client')->converted_from_prospect_at->not->toBeNull()
         ->and($party(15))->toBeNull()
         ->and(DB::table('odoo_sync_logs')->where('tenant_id', $ids['tenant'])->where('status', 'conflict')->value('error'))
         ->toContain('097');
@@ -112,17 +112,26 @@ it('lit le code dans les champs saha_partner quand Odoo les expose, et ignore le
         odooPartner(22, 'DIALLO SOUADOU', [], ['customer_rank' => 3, 'saha_code_client' => false, 'saha_code_fournisseur' => false, 'saha_code_salarie' => 'E04']),
         odooPartner(23, 'PROSPECT ZETA', [2], ['saha_code_client' => false, 'saha_code_fournisseur' => false, 'saha_code_salarie' => false]),
         odooPartner(24, '001 DIAOUNE ET FRERES', [1], ['saha_code_client' => '001', 'saha_code_fournisseur' => false, 'saha_code_salarie' => false]),
+        // Archivée : le module ne la renomme pas, son numéro reste en tête du nom.
+        odooPartner(25, '020 GT BANK', [1], ['active' => false, 'saha_code_client' => false, 'saha_code_fournisseur' => false, 'saha_code_salarie' => false]),
+        // Client 097 et fournisseur 097 (fiche 21) : deux séries, deux tiers.
+        odooPartner(26, 'ALPHA SARL', [1], ['saha_code_client' => '097', 'saha_code_fournisseur' => false, 'saha_code_salarie' => false]),
+        // Odoo porte déjà la convention SILARIS : pris tel quel.
+        odooPartner(27, 'OMEGA', [3], ['saha_code_client' => false, 'saha_code_fournisseur' => 'FOU-102', 'saha_code_salarie' => false]),
     ];
     fakeOdooPartners($partners, SAHA_FIELDS);
 
-    expect(app(PullPartners::class)->changed())->toBe(4);
+    expect(app(PullPartners::class)->changed())->toBe(7);
 
     $party = fn (int $odooId) => DB::table('parties')->where('tenant_id', $ids['tenant'])->where('odoo_id', $odooId)->first();
-    expect($party(20))->code->toBe('065')->name->toBe('MOOBI')->type->toBe('client')->also_supplier->toBeTrue()
-        ->and($party(21))->code->toBe('097')->name->toBe('TRANSPORTS GAMMA')->type->toBe('supplier')
+    expect($party(20))->code->toBe('CLI-065')->name->toBe('MOOBI')->type->toBe('client')->also_supplier->toBeTrue()
+        ->and($party(21))->code->toBe('FOU-097')->name->toBe('TRANSPORTS GAMMA')->type->toBe('supplier')
         ->and($party(22))->toBeNull()
         ->and($party(23))->code->toBe('ODOO-23')->type->toBe('prospect')
-        ->and($party(24))->code->toBe('001')->name->toBe('DIAOUNE ET FRERES'); // préfixe résiduel retiré du nom
+        ->and($party(24))->code->toBe('CLI-001')->name->toBe('DIAOUNE ET FRERES') // préfixe résiduel retiré du nom
+        ->and($party(25))->code->toBe('CLI-020')->name->toBe('GT BANK')->archived_at->not->toBeNull()
+        ->and($party(26))->code->toBe('CLI-097')
+        ->and($party(27))->code->toBe('FOU-102')->type->toBe('supplier');
 
     Http::assertSent(fn ($request) => str_ends_with($request->url(), 'res.partner/search_read')
         && in_array('saha_code_salarie', $request['fields'], true));
