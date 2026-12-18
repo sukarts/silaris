@@ -48,12 +48,9 @@ final readonly class SequenceReferenceGenerator implements ReferenceGenerator
         $roadCode = (string) ($settings['road_reference_code'] ?? '');
         $directionCode = $mode === 'road' && $roadCode !== '' ? $roadCode : self::directionCode($direction);
 
-        // Compteur par sens seulement lorsque le sens figure dans la référence,
-        // pour que chaque série reste continue.
-        $scope = str_contains($format, '{DIRECTION}') ? ":{$directionCode}" : '';
         $next = (int) DB::selectOne(
             'SELECT next_sequence(?, ?) AS value',
-            [$this->tenant->id(), "shipment:{$branch->code}{$scope}:{$year}"],
+            [$this->tenant->id(), self::scope((string) $branch->code, $format, $directionCode, $year)],
         )->value;
 
         return self::render($format, [
@@ -65,6 +62,32 @@ final readonly class SequenceReferenceGenerator implements ReferenceGenerator
             'YY' => date('y'),
             'MONTH' => date('m'),
         ], $next);
+    }
+
+    /**
+     * Fait repartir une série au-dessus des numéros déjà pris ailleurs (reprise des dossiers Odoo,
+     * dont la nomenclature devient celle de SILARIS) : le prochain dossier prend max + 1. Ne recule jamais.
+     */
+    public function raiseTo(string $branchId, string $directionCode, int $year, int $lastValue): void
+    {
+        $branch = BranchModel::with('company')->findOrFail($branchId);
+        $format = (string) (($branch->company->shipment_settings ?? [])['reference_format'] ?? self::DEFAULT_FORMAT);
+        DB::statement(
+            'INSERT INTO sequences (tenant_id, scope, last_value) VALUES (?, ?, ?)
+             ON CONFLICT (tenant_id, scope) DO UPDATE SET last_value = GREATEST(sequences.last_value, EXCLUDED.last_value)',
+            [$this->tenant->id(), self::scope((string) $branch->code, $format, $directionCode, $year), $lastValue],
+        );
+    }
+
+    /**
+     * Compteur par agence et par année ; par sens seulement lorsque le sens figure dans la référence,
+     * pour que chaque série reste continue.
+     */
+    private static function scope(string $branchCode, string $format, string $directionCode, int $year): string
+    {
+        $direction = str_contains($format, '{DIRECTION}') ? ":{$directionCode}" : '';
+
+        return "shipment:{$branchCode}{$direction}:{$year}";
     }
 
     /** IMP, EXP ou TRA ; repli sur IMP pour un sens inconnu. */
