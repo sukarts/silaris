@@ -55,7 +55,10 @@ class OdooRepriseCommand extends Command
                 return self::FAILURE;
             }
 
-            $this->info($apply ? 'Reprise Odoo — écriture' : 'Reprise Odoo — SIMULATION : rien n\'est écrit (--apply ou « Lancer la reprise » pour écrire)');
+            // Version du code qui produit le rapport : après une mise en production, le worker peut
+            // tourner quelques minutes sur l'ancienne version pendant que la nouvelle démarre.
+            $release = substr((string) config('app.release'), 0, 7);
+            $this->info(($apply ? 'Reprise Odoo — écriture' : 'Reprise Odoo — SIMULATION : rien n\'est écrit (--apply ou « Lancer la reprise » pour écrire)')." · SILARIS {$release}");
 
             $tiers = $partners->reprise($apply);
             $this->tiers($tiers);
