@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
 import { buttonPrimary, inputClass } from "@/components/Field";
 import { PR_STATUS, PurchaseRequestForm, money, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
@@ -19,7 +19,8 @@ export default function PurchaseRequestsPage() {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
-  const [dossierId, setDossierId] = useState("");
+  const [dossierSearch, setDossierSearch] = useState("");
+  const deferredSearch = useDeferredValue(dossierSearch.trim());
   const [error, setError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -31,14 +32,20 @@ export default function PurchaseRequestsPage() {
       return (r as { data: PurchaseRequest[] }).data;
     },
   });
+  // Recherche côté serveur (référence ou client) : la liste complète dépasse une page.
   const { data: shipments } = useQuery({
-    queryKey: ["shipments", "picker"],
-    enabled: canCreate,
+    queryKey: ["shipments", "picker", deferredSearch],
+    enabled: canCreate && open,
+    placeholderData: (previous) => previous,
     queryFn: async () => {
-      const { data: r } = await rawApi.GET("/v1/shipments", { params: { query: { per_page: 100 } } });
-      return (r as { data: { id: string; reference: string }[] }).data;
+      const { data: r } = await rawApi.GET("/v1/shipments", {
+        params: { query: { per_page: 100, sort: "-reference", ...(deferredSearch ? { "filter[search]": deferredSearch } : {}) } },
+      });
+      return (r as { data: { id: string; reference: string; client: { name: string | null } | null }[] }).data;
     },
   });
+  // Dérivé du texte saisi et des résultats : une référence complète sélectionne le dossier, même si les résultats arrivent après la frappe.
+  const dossierId = (shipments ?? []).find((s) => s.reference.toLowerCase() === dossierSearch.trim().toLowerCase())?.id ?? "";
   const { data: dossier } = useQuery({
     queryKey: ["purchase-requests", dossierId],
     enabled: dossierId !== "",
@@ -78,14 +85,15 @@ export default function PurchaseRequestsPage() {
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-sm">
           <div>
             <label className="text-[10px] uppercase tracking-wider text-ink-3">Dossier</label>
-            <select value={dossierId} onChange={(e) => setDossierId(e.target.value)} className={`${inputClass} mt-1 max-w-sm`}>
-              <option value="">— Choisir un dossier —</option>
-              {(shipments ?? []).map((s) => <option key={s.id} value={s.id}>{s.reference}</option>)}
-            </select>
+            <input list="dossier-picker" value={dossierSearch} onChange={(e) => setDossierSearch(e.target.value)} placeholder="Référence ou client…"
+              autoComplete="off" className={`${inputClass} mono mt-1 max-w-sm`} />
+            <datalist id="dossier-picker">
+              {(shipments ?? []).map((s) => <option key={s.id} value={s.reference}>{s.client?.name ?? ""}</option>)}
+            </datalist>
           </div>
           {dossierId && dossier
-            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} onSaved={() => { setOpen(false); setDossierId(""); invalidate(); }} />
-            : <p className="text-[13px] text-ink-3">Choisissez un dossier : la demande vise une ligne de sa cotation acceptée.</p>}
+            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} onSaved={() => { setOpen(false); setDossierSearch(""); invalidate(); }} />
+            : <p className="text-[13px] text-ink-3">Tapez la référence ou le client, puis choisissez le dossier : la demande vise une ligne de sa cotation acceptée.</p>}
         </div>
       )}
 
