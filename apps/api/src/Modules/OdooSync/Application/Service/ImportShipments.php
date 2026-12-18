@@ -15,6 +15,7 @@ use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooRequestFailed;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Silaris\Modules\Shipment\Domain\Service\WorkflowDefinitionProvider;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
+use Silaris\Modules\Shipment\Infrastructure\Persistence\SequenceReferenceGenerator;
 use Throwable;
 
 /**
@@ -28,12 +29,19 @@ final readonly class ImportShipments
 
     private const FIELDS = ['name', 'partner_id', 'plan_id', 'x_type_dossier', 'x_etape', 'x_ref_transport', 'x_navire', 'x_date_arrivee', 'x_nb_factures', 'x_reste_client', 'create_date', 'create_uid'];
 
+    /**
+     * Nomenclature SAHA, commune à Odoo et SILARIS : IMP2026058, EXP2026086, TER2026064. Les autres comptes
+     * analytiques (VEH2025…, IMM2025…, « CAUTION … », « ANALYTIQUE EN ATTENTE ») ne sont pas des dossiers de transit.
+     */
+    public const NOMENCLATURE = '/^(IMP|EXP|TER)(\d{4})(\d{3})$/';
+
     public function __construct(
         private OdooClientFactory $factory,
         private TenantContext $tenant,
         private WorkflowDefinitionProvider $workflows,
         private ShipmentTranslator $translator,
         private EntityMap $map,
+        private SequenceReferenceGenerator $references,
     ) {}
 
     /**
@@ -63,10 +71,17 @@ final readonly class ImportShipments
 
         $rows = [];
         $seen = []; // référence → premier compte Odoo qui la porte : SILARIS n'en admet qu'un par agence
+        $taken = []; // « IMP:2026 » → plus grand numéro pris dans Odoo, repris ou non : SILARIS continue après
         foreach ($accounts as $account) {
             $reference = trim((string) $account['name']);
-            $twin = $seen[$reference] ?? null;
-            $seen[$reference] ??= $account;
+            $inSeries = preg_match(self::NOMENCLATURE, $reference, $m) === 1;
+            if ($inSeries) {
+                $taken["{$m[1]}:{$m[2]}"] = max($taken["{$m[1]}:{$m[2]}"] ?? 0, (int) $m[3]);
+            }
+            $twin = $inSeries ? ($seen[$reference] ?? null) : null;
+            if ($inSeries) {
+                $seen[$reference] ??= $account;
+            }
             $partnerId = $account['partner_id'][0] ?? null;
             $mode = $modes[$account['plan_id'][0] ?? 0] ?? null;
             $row = [
@@ -81,6 +96,7 @@ final readonly class ImportShipments
 
             [$row['action'], $row['message']] = match (true) {
                 $mapped->has($account['id']) => ['already', null],
+                ! $inSeries => ['excluded', 'Hors nomenclature IMP/EXP/TER + année + n° : pas un dossier de transit, non repris.'],
                 $existing->has($reference) => ['link', 'Dossier SILARIS de même référence : relié, non modifié.'],
                 $twin !== null => ['conflict', sprintf('Référence aussi portée par le compte Odoo n° %d (client « %s ») : renommez l\'un des deux dans Odoo.', $twin['id'], $twin['partner_id'][1] ?? 'aucun')],
                 $partnerId === null => ['skipped', 'Dossier sans client dans Odoo.'],
@@ -109,6 +125,14 @@ final readonly class ImportShipments
                 }
             }
             $rows[] = $row;
+        }
+
+        // Le même numéro des deux côtés : chaque série SILARIS repart après le dernier numéro d'Odoo.
+        if ($write) {
+            foreach ($taken as $series => $last) {
+                [$direction, $year] = explode(':', $series);
+                $this->references->raiseTo($branchId, $direction, (int) $year, $last);
+            }
         }
 
         // Dossiers ouverts dans SILARIS mais inconnus d'Odoo : antérieurs à la reprise, ils n'y partiront pas.
