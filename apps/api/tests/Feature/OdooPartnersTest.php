@@ -38,13 +38,20 @@ function odooPartner(int $id, string $name, array $tags, array $overrides = []):
     ];
 }
 
-/** Odoo simulé : étiquettes Client 1, Prospect 2, Fournisseur 3 ; fiches lues dans $partners. */
-function fakeOdooPartners(array &$partners): void
+/** Les trois champs du module Odoo `saha_partner`, tels que `fields_get` les décrit. */
+const SAHA_FIELDS = ['saha_code_client' => ['type' => 'char'], 'saha_code_fournisseur' => ['type' => 'char'], 'saha_code_salarie' => ['type' => 'char']];
+
+/**
+ * Odoo simulé : étiquettes Client 1, Prospect 2, Fournisseur 3 ; fiches lues dans $partners ;
+ * $fields est ce que `fields_get` renvoie (vide : pas de module saha_partner, code en tête du nom).
+ */
+function fakeOdooPartners(array &$partners, array $fields = []): void
 {
     Http::fake([
         'saha.odoo.com/json/2/res.partner.category/search_read' => Http::response([
             ['id' => 1, 'name' => 'Client'], ['id' => 2, 'name' => 'Prospect'], ['id' => 3, 'name' => 'Fournisseur'],
         ]),
+        'saha.odoo.com/json/2/res.partner/fields_get' => Http::response($fields),
         'saha.odoo.com/json/2/res.partner/search_read' => function () use (&$partners) {
             return Http::response($partners);
         },
@@ -91,7 +98,34 @@ it('reprend les fiches Odoo selon les règles du plan (code, rôle, NCC, adresse
         ->toContain('097');
 
     Http::assertSent(fn ($request) => str_ends_with($request->url(), 'res.partner/search_read')
-        && in_array(['write_date', '>=', '2026-12-17 11:00:00'], $request['domain'], true));
+        && in_array(['write_date', '>=', '2026-12-17 11:00:00'], $request['domain'], true)
+        && ! in_array('saha_code_client', $request['fields'], true)); // champs saha absents : jamais demandés
+});
+
+it('lit le code dans les champs saha_partner quand Odoo les expose, et ignore les salariés', function (): void {
+    $ids = seedCore();
+    partnersConnection($ids['tenant']);
+
+    $partners = [
+        odooPartner(20, 'MOOBI', [1, 3], ['saha_code_client' => '065', 'saha_code_fournisseur' => '079', 'saha_code_salarie' => false]),
+        odooPartner(21, 'TRANSPORTS GAMMA', [3], ['saha_code_client' => false, 'saha_code_fournisseur' => '097', 'saha_code_salarie' => false]),
+        odooPartner(22, 'DIALLO SOUADOU', [], ['customer_rank' => 3, 'saha_code_client' => false, 'saha_code_fournisseur' => false, 'saha_code_salarie' => 'E04']),
+        odooPartner(23, 'PROSPECT ZETA', [2], ['saha_code_client' => false, 'saha_code_fournisseur' => false, 'saha_code_salarie' => false]),
+        odooPartner(24, '001 DIAOUNE ET FRERES', [1], ['saha_code_client' => '001', 'saha_code_fournisseur' => false, 'saha_code_salarie' => false]),
+    ];
+    fakeOdooPartners($partners, SAHA_FIELDS);
+
+    expect(app(PullPartners::class)->changed())->toBe(4);
+
+    $party = fn (int $odooId) => DB::table('parties')->where('tenant_id', $ids['tenant'])->where('odoo_id', $odooId)->first();
+    expect($party(20))->code->toBe('065')->name->toBe('MOOBI')->type->toBe('client')->also_supplier->toBeTrue()
+        ->and($party(21))->code->toBe('097')->name->toBe('TRANSPORTS GAMMA')->type->toBe('supplier')
+        ->and($party(22))->toBeNull()
+        ->and($party(23))->code->toBe('ODOO-23')->type->toBe('prospect')
+        ->and($party(24))->code->toBe('001')->name->toBe('DIAOUNE ET FRERES'); // préfixe résiduel retiré du nom
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), 'res.partner/search_read')
+        && in_array('saha_code_salarie', $request['fields'], true));
 });
 
 it('le webhook n accepte qu un jeton connu et ne retient que l identifiant de la fiche', function (): void {

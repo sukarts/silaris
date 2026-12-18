@@ -24,6 +24,15 @@ final readonly class PullPartners
 
     private const FIELDS = ['name', 'vat', 'active', 'category_id', 'customer_rank', 'supplier_rank', 'street', 'street2', 'city', 'zip', 'country_code', 'write_date'];
 
+    /**
+     * Module Odoo `saha_partner` : le code sort du nom pour trois champs (série clients, série
+     * fournisseurs, salariés E01…). Lus seulement si l'instance les expose ; sinon le code reste en
+     * tête du nom (« 065 MOOBI »), comme dans la production tant qu'elle n'a pas le module.
+     */
+    private const SAHA_FIELDS = ['saha_code_client', 'saha_code_fournisseur', 'saha_code_salarie'];
+
+    private const CODE_PREFIX = '/^(\d{3})[\s.\-–]+(\S.*)$/u';
+
     public function __construct(
         private OdooClientFactory $factory,
         private TenantContext $tenant,
@@ -67,17 +76,18 @@ final readonly class PullPartners
     {
         $client = $this->factory->forCurrentTenant();
         $tags = $this->tags($client);
+        $saha = $this->hasSahaCodes($client);
         $rows = [];
         $codes = [];   // code => fiche Odoo qui le porte dans cette reprise
         $parties = []; // tiers SILARIS déjà attribués dans cette reprise
         $until = null;
 
-        foreach ($this->fetch($client, []) as $partner) {
+        foreach ($this->fetch($client, [], $saha) as $partner) {
             $until = max($until ?? '', (string) $partner['write_date']);
             $row = ['odoo_id' => (int) $partner['id'], 'odoo_name' => trim((string) $partner['name']), 'action' => 'ignored', 'code' => null, 'party_id' => null, 'message' => null];
 
             try {
-                $plan = $this->plan($partner, $tags);
+                $plan = $this->plan($partner, $tags, $saha);
                 if ($plan !== null) {
                     if ($plan['party'] !== null && isset($parties[$plan['party']->id])) {
                         $plan['party'] = null; // deux fiches Odoo pour un même tiers SILARIS : la seconde est créée
@@ -86,7 +96,7 @@ final readonly class PullPartners
                     $taken = $codes[$plan['code']] ?? null;
                     $row['message'] = $plan['conflict'] ?? ($taken !== null && $taken !== $row['odoo_id']
                         ? "Le code {$plan['code']} est aussi porté par la fiche Odoo n° {$taken}."
-                        : (str_starts_with($plan['code'], 'ODOO-') ? 'Nom sans code à 3 chiffres : code provisoire.' : null));
+                        : (str_starts_with($plan['code'], 'ODOO-') ? 'Sans code à 3 chiffres : code provisoire.' : null));
                     $row['action'] = match (true) {
                         $plan['conflict'] !== null, $taken !== null && $taken !== $row['odoo_id'] => 'conflict',
                         $plan['party'] === null => 'create',
@@ -124,11 +134,12 @@ final readonly class PullPartners
     {
         $client = $this->factory->forCurrentTenant();
         $tags = $this->tags($client);
+        $saha = $this->hasSahaCodes($client);
 
         $count = 0;
-        foreach ($this->fetch($client, $domain) as $partner) {
+        foreach ($this->fetch($client, $domain, $saha) as $partner) {
             try {
-                $count += $this->apply($partner, $tags) ? 1 : 0;
+                $count += $this->apply($partner, $tags, $saha) ? 1 : 0;
             } catch (Throwable $e) {
                 // Une fiche en échec n'arrête pas les autres ; elle repasse à sa prochaine modification.
                 $this->logger->log('party', null, 'pull', 'failed', ['odoo_id' => $partner['id']], $e->getMessage());
@@ -149,17 +160,25 @@ final readonly class PullPartners
         );
     }
 
+    /** Les trois champs du module `saha_partner` existent-ils sur cette instance ? Décidé une fois par passage. */
+    private function hasSahaCodes(OdooClient $client): bool
+    {
+        $fields = (array) $client->call('res.partner', 'fields_get', ['allfields' => self::SAHA_FIELDS, 'attributes' => ['type']]);
+
+        return array_diff(self::SAHA_FIELDS, array_keys($fields)) === [];
+    }
+
     /**
      * Fiches de tête seulement (les contacts rattachés restent dans Odoo), archivées comprises.
      *
      * @param  list<array{0: string, 1: string, 2: mixed}>  $domain
      * @return list<array<string, mixed>>
      */
-    private function fetch(OdooClient $client, array $domain): array
+    private function fetch(OdooClient $client, array $domain, bool $saha): array
     {
         return $client->call('res.partner', 'search_read', [
             'domain' => [['parent_id', '=', false], ['active', 'in', [true, false]], ...$domain],
-            'fields' => self::FIELDS,
+            'fields' => [...self::FIELDS, ...($saha ? self::SAHA_FIELDS : [])],
             'order' => 'write_date asc',
         ]);
     }
@@ -168,9 +187,9 @@ final readonly class PullPartners
      * @param  array<string, mixed>  $partner
      * @param  array<int, string>  $tags
      */
-    private function apply(array $partner, array $tags): bool
+    private function apply(array $partner, array $tags, bool $saha): bool
     {
-        $plan = $this->plan($partner, $tags);
+        $plan = $this->plan($partner, $tags, $saha);
         if ($plan === null) {
             return false;
         }
@@ -191,8 +210,13 @@ final readonly class PullPartners
      * @param  array<int, string>  $tags
      * @return array{type: string, supplier: bool, code: string, name: string, party: ?PartyModel, conflict: ?string}|null
      */
-    private function plan(array $partner, array $tags): ?array
+    private function plan(array $partner, array $tags, bool $saha): ?array
     {
+        $sahaCode = fn (string $field): ?string => $saha ? (trim((string) ($partner[$field] ?: '')) ?: null) : null;
+        if ($sahaCode('saha_code_salarie') !== null && $sahaCode('saha_code_client') === null) {
+            return null; // salarié : ses avances lui donnent un rang client dans Odoo, pas un tiers commercial
+        }
+
         $roles = array_values(array_intersect_key($tags, array_flip((array) $partner['category_id'])));
         // Sans étiquette (fiches antérieures au lot 0), les rangs Odoo disent le rôle.
         $isClient = in_array('Client', $roles, true) || ($roles === [] && $partner['customer_rank'] > 0);
@@ -204,11 +228,16 @@ final readonly class PullPartners
 
         $type = $isClient ? 'client' : ($isProspect ? 'prospect' : 'supplier');
         $fullName = trim((string) $partner['name']);
-        // Sans code en tête (prospect, fiche hors nomenclature) : code provisoire, repris dès que
-        // le nom Odoo porte ses trois chiffres.
-        [$code, $name] = preg_match('/^(\d{3})[\s.\-–]+(\S.*)$/u', $fullName, $m) === 1
+        // Sans code (prospect, fiche hors nomenclature) : code provisoire, repris dès que la fiche
+        // Odoo porte ses trois chiffres, dans son champ ou en tête de son nom.
+        [$code, $name] = preg_match(self::CODE_PREFIX, $fullName, $m) === 1
             ? [$m[1], trim($m[2])]
             : ['ODOO-'.$partner['id'], $fullName];
+        if ($saha) {
+            $code = ($type === 'client' ? $sahaCode('saha_code_client') : null)
+                ?? ($type === 'supplier' ? $sahaCode('saha_code_fournisseur') : null)
+                ?? 'ODOO-'.$partner['id'];
+        }
 
         // Fiche déjà reliée, sinon tiers SILARIS non relié de même code, puis de même nom (tiers
         // saisis dans SILARIS avant la liaison, sous un code CLI-… ou fournisseur).
