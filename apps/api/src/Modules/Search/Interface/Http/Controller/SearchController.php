@@ -7,7 +7,6 @@ namespace Silaris\Modules\Search\Interface\Http\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Silaris\Modules\Billing\Infrastructure\Persistence\Model\InvoiceModel;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\BookingModel;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\ContainerModel;
@@ -59,13 +58,6 @@ class SearchController
                 ->take(5)->get()
                 ->map(fn (BookingModel $b) => [
                     'id' => $b->id, 'label' => $b->booking_number, 'sub' => null, 'url' => '/bookings',
-                ])->values();
-        }
-        if (Gate::allows('invoices.read')) {
-            $groups['invoices'] = InvoiceModel::search($q, fn ($meili, $query, $options) => $meili->search($query, array_merge($options, ['filter' => $tenantFilter, 'limit' => 5])))
-                ->take(5)->get()
-                ->map(fn (InvoiceModel $i) => [
-                    'id' => $i->id, 'label' => $i->number, 'sub' => null, 'url' => '/billing',
                 ])->values();
         }
 

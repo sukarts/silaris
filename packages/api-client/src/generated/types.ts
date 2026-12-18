@@ -740,7 +740,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** GET /v1/shipments/{id}/expenses — dépenses du dossier + marge */
+        /** GET /v1/shipments/{id}/expenses — dépenses du dossier */
         get: operations["expense.index"];
         put?: never;
         /**
@@ -770,8 +770,7 @@ export interface paths {
         head?: never;
         /**
          * PATCH /v1/expenses/{id} — tant qu'elle n'est pas validée. Au-delà, elle
-         *     pèse dans la marge et le classement des agents : seule la validation
-         *     (expenses.validate) en change l'état
+         *     est engagée : seule la validation (expenses.validate) en change l'état
          */
         patch: operations["expense.update"];
         trace?: never;
@@ -785,7 +784,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** POST /v1/expenses/{id}/validate — contrôle d'une dépense avant qu'elle pèse dans la marge */
+        /** POST /v1/expenses/{id}/validate — contrôle d'une dépense avant qu'elle soit engagée */
         post: operations["expense.validateExpense"];
         delete?: never;
         options?: never;
@@ -835,157 +834,6 @@ export interface paths {
         get: operations["fleet.drivers"];
         put?: never;
         post: operations["fleet.storeDriver"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/invoices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["invoice.index"];
-        put?: never;
-        /** POST /v1/invoices — création en BROUILLON uniquement */
-        post: operations["invoice.store"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/invoices/from-quote/{quoteId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * POST /v1/invoices/from-quote/{quoteId} — déverse une cotation dans un
-         *     brouillon de facture
-         * @description Seule une cotation acceptée par le client se facture : c'est elle qui fait
-         *     accord sur le prix. Ses lignes deviennent celles de la facture, à
-         *     l'identique — la facture ne réinvente pas le devis, elle le transcrit.
-         *     Le brouillon reste modifiable et n'engage rien avant sa validation.
-         */
-        post: operations["invoice.fromQuote"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/invoices/{invoiceId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["invoice.show"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** PATCH — brouillon uniquement (le trigger pg protège de toute façon) */
-        patch: operations["invoice.update"];
-        trace?: never;
-    };
-    "/v1/invoices/{invoiceId}/pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /v1/invoices/{id}/pdf — document imprimable (facture, proforma ou avoir) */
-        get: operations["invoice.pdf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/invoices/{invoiceId}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * POST /v1/invoices/{id}/validate — attribue le numéro légal (séquence sans trou
-         *     par société+type) et fige la facture. La sync Odoo suit (job outbox, Étape 20)
-         */
-        post: operations["invoice.validateInvoice"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/invoices/{invoiceId}/credit-note": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** POST /v1/invoices/{id}/credit-note — avoir depuis une facture validée */
-        post: operations["invoice.creditNote"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/invoices/{invoiceId}/fne-certify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * POST /v1/invoices/{id}/fne-certify — fait certifier la facture par la DGI
-         * @description Le taux de change n'est exigé que pour une facture en devise étrangère
-         *     (B2F) ; ailleurs il est ignoré. La facture doit être validée : on ne
-         *     certifie pas un brouillon.
-         */
-        post: operations["invoice.certifyFne"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/tax-rates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /v1/tax-rates — barème actif, pour le choix de la TVA à la ligne */
-        get: operations["invoice.taxRates"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1642,100 +1490,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/payments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /v1/payments — journal des encaissements */
-        get: operations["payment.index"];
-        put?: never;
-        /**
-         * POST /v1/payments — enregistre un encaissement
-         * @description Sans imputations explicites, le règlement solde les factures de la plus
-         *     ancienne à la plus récente : c'est l'usage, et c'est ce qui contient
-         *     l'ancienneté de la créance.
-         */
-        post: operations["payment.store"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/payments/{paymentId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["payment.show"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/payments/{paymentId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** POST /v1/payments/{id}/cancel — chèque impayé, saisie erronée */
-        post: operations["payment.cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/receivables": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * GET /v1/receivables — balance âgée
-         * @description Le total dû se lit partout ; c'est son ancienneté qui décide s'il faut
-         *     relancer, bloquer un dossier ou provisionner.
-         */
-        get: operations["payment.aged"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/receivables/{partyId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /v1/receivables/{partyId} — ce qu'un client doit encore, facture par facture */
-        get: operations["payment.outstanding"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/parties/{partyId}/portal-account": {
         parameters: {
             query?: never;
@@ -1861,44 +1615,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["portalDocument.downloadUrl"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/portal/invoices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Relevé du client : ses factures avec ce qui reste dû, sa balance âgée, et
-         *     ses règlements. Le reste dû se lit sur les imputations réelles, pas sur le
-         *     `payment_status` (écrit par la synchronisation comptable, absent sans elle)
-         */
-        get: operations["portalInvoice.index"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/portal/invoices/{invoiceId}/pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /portal/invoices/{id}/pdf — facture du client connecté uniquement */
-        get: operations["portalInvoice.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2206,63 +1922,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["referential.index"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/reports/business": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["report.business"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/reports/business/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * GET /v1/reports/business/export — le même rapport en classeur Excel ou en
-         *     PDF, à joindre à un conseil ou à retravailler hors ligne
-         */
-        get: operations["report.export"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/reports/agents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * GET /v1/reports/agents — efficacité par agent de transit : ce que ses
-         *     dossiers de la période promettaient (marge prévue) face à ce qu'ils ont
-         *     réellement dégagé (CA facturé net − dépenses validées)
-         */
-        get: operations["report.agents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2897,7 +2556,7 @@ export interface components {
             tax_id: string | null;
             currency_code: string;
             address: unknown[];
-            invoice_settings: unknown[];
+            invoice_settings: string;
             logo_document_id: string | null;
             is_active: boolean;
             /** Format: date-time */
@@ -2905,8 +2564,8 @@ export interface components {
             /** Format: date-time */
             updated_at: string | null;
             shipment_settings: unknown[];
-            fne_settings: unknown[];
-            fne_api_key_set: string;
+            fne_settings: string;
+            fne_api_key: string | null;
         };
         /** ComplaintModel */
         ComplaintModel: {
@@ -2992,16 +2651,6 @@ export interface components {
             /** Format: uri */
             prev_page_url: string | null;
         };
-        /**
-         * Direction
-         * @description | |
-         *     |---|
-         *     | `import` <br/>  |
-         *     | `export` <br/>  |
-         *     | `transit` <br/> Transbordement / réexpédition — ni import ni export au pays du transitaire. |
-         * @enum {string}
-         */
-        Direction: "import" | "export" | "transit";
         /** DocumentModel */
         DocumentModel: {
             id: string;
@@ -3082,48 +2731,6 @@ export interface components {
             created_at: string | null;
             /** Format: date-time */
             updated_at: string | null;
-        };
-        /** InvoiceModel */
-        InvoiceModel: {
-            id: string;
-            tenant_id: string;
-            company_id: string;
-            type: string;
-            number: string | null;
-            party_id: string;
-            shipment_id: string | null;
-            quote_id: string | null;
-            original_invoice_id: string | null;
-            status: string;
-            payment_status: string;
-            currency_code: string;
-            total_excl_tax: string;
-            total_tax: string;
-            total_incl_tax: string;
-            /** Format: date-time */
-            issue_date: string | null;
-            /** Format: date-time */
-            due_date: string | null;
-            /** Format: date-time */
-            validated_at: string | null;
-            validated_by: string | null;
-            odoo_id: number | null;
-            credit_reason: string | null;
-            /** Format: date-time */
-            created_at: string | null;
-            /** Format: date-time */
-            updated_at: string | null;
-            fne_reference: string | null;
-            fne_token: string | null;
-            fne_balance_sticker: number | null;
-            fne_template: string | null;
-            fne_seller_name: string | null;
-            /** Format: date-time */
-            fne_certified_at: string | null;
-            accounting_export_status: string;
-            accounting_ref: string | null;
-            accounting_error: string | null;
-            accounting_exported_at: string | null;
         };
         /** LengthAwarePaginator */
         LengthAwarePaginator: {
@@ -3270,35 +2877,6 @@ export interface components {
             also_supplier: string;
             archived_at: string | null;
         };
-        /** PaymentModel */
-        PaymentModel: {
-            id: string;
-            tenant_id: string;
-            company_id: string;
-            party_id: string;
-            reference: string;
-            method: string;
-            method_reference: string | null;
-            currency_code: string;
-            amount: string;
-            /** Format: date-time */
-            received_on: string;
-            note: string | null;
-            recorded_by: string | null;
-            /** Format: date-time */
-            cancelled_at: string | null;
-            cancelled_by: string | null;
-            cancel_reason: string | null;
-            /** Format: date-time */
-            created_at: string | null;
-            /** Format: date-time */
-            updated_at: string | null;
-        };
-        /**
-         * Priority
-         * @enum {string}
-         */
-        Priority: "low" | "normal" | "high" | "critical";
         /** QuoteModel */
         QuoteModel: {
             id: string;
@@ -3391,56 +2969,6 @@ export interface components {
             active_containers: number;
             open_tasks: number;
             closed_at: string;
-        };
-        /** ShipmentModel */
-        ShipmentModel: {
-            id: string;
-            tenant_id: string;
-            reference: string;
-            client_id: string;
-            branch_id: string;
-            company_id: string;
-            agent_id: string;
-            supervisor_id: string | null;
-            direction: components["schemas"]["Direction"];
-            mode: components["schemas"]["TransportMode"];
-            status: string;
-            workflow_definition_id: string;
-            incoterm_code: string;
-            origin_locode: string;
-            destination_locode: string;
-            priority: components["schemas"]["Priority"];
-            /** Format: date-time */
-            etd: string | null;
-            /** Format: date-time */
-            eta: string | null;
-            /** Format: date-time */
-            atd: string | null;
-            /** Format: date-time */
-            ata: string | null;
-            /** Format: date-time */
-            eta_initial: string | null;
-            estimated_cost: string | null;
-            estimated_revenue: string | null;
-            currency_code: string | null;
-            quote_id: string | null;
-            notes: string | null;
-            /** Format: date-time */
-            closed_at: string | null;
-            closed_by: string | null;
-            is_archived: boolean;
-            /** Format: date-time */
-            created_at: string | null;
-            /** Format: date-time */
-            updated_at: string | null;
-            quote_waiver_status: string | null;
-            quote_waiver_reason: string | null;
-            quote_waiver_requested_by: string | null;
-            quote_waiver_requested_at: string | null;
-            quote_waiver_decided_by: string | null;
-            quote_waiver_decided_at: string | null;
-            quote_waiver_decision_note: string | null;
-            service_id: string | null;
         };
         /** ShipmentResource */
         ShipmentResource: {
@@ -3548,19 +3076,6 @@ export interface components {
             /** Format: date-time */
             updated_at: string | null;
         };
-        /** TaxRateModel */
-        TaxRateModel: {
-            id: string;
-            tenant_id: string;
-            name: string;
-            rate_percent: string;
-            odoo_id: number | null;
-            is_active: boolean;
-            /** Format: date-time */
-            created_at: string | null;
-            /** Format: date-time */
-            updated_at: string | null;
-        };
         /** TimelineEventResource */
         TimelineEventResource: {
             id: string;
@@ -3584,11 +3099,6 @@ export interface components {
             updated_at: string | null;
             carrier_party_id: string | null;
         };
-        /**
-         * TransportMode
-         * @enum {string}
-         */
-        TransportMode: "sea_fcl" | "sea_lcl" | "air" | "road" | "multimodal";
         /** TransportSegmentModel */
         TransportSegmentModel: {
             id: string;
@@ -4952,7 +4462,6 @@ export interface operations {
                             containers_active: number;
                             delays: number;
                             missing_documents: number;
-                            revenue_month: number;
                         };
                         volumes: {
                             month: string;
@@ -5263,23 +4772,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["ExpenseModel"][];
-                        margin: {
-                            forecast: {
-                                sell: number;
-                                cost: number;
-                                margin: number;
-                                rate: number;
-                            };
-                            real: {
-                                revenue: number;
-                                cost: number;
-                                pending_cost: number;
-                                margin: number;
-                                rate: number;
-                            };
-                            /** @description Écart de marge : positif = mieux que prévu, négatif = dérapage. */
-                            variance: number;
-                        };
                     };
                 };
             };
@@ -5551,269 +5043,6 @@ export interface operations {
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
             422: components["responses"]["ValidationException"];
-        };
-    };
-    "invoice.index": {
-        parameters: {
-            query?: {
-                type?: "proforma" | "invoice" | "credit_note";
-                status?: "draft" | "validated";
-                accounting_export_status?: "none" | "pending" | "exported" | "failed";
-                payment_status?: "none" | "unpaid" | "partial" | "paid";
-                party_id?: string;
-                shipment_id?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["InvoiceModel"][];
-                        /** @description Base path for paginator generated URLs. */
-                        path: string | null;
-                        /** @description Number of items shown per page. */
-                        per_page: number;
-                        /** @description The "cursor" that points to the next set of items. */
-                        next_cursor: string | null;
-                        /** Format: uri */
-                        next_page_url: string | null;
-                        /** @description The "cursor" that points to the previous set of items. */
-                        prev_cursor: string | null;
-                        /** Format: uri */
-                        prev_page_url: string | null;
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "invoice.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceModel"] | null;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "invoice.fromQuote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                quoteId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceModel"] | null;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            404: components["responses"]["ModelNotFoundException"];
-        };
-    };
-    "invoice.show": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            404: components["responses"]["ModelNotFoundException"];
-        };
-    };
-    "invoice.update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "invoice.pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            404: components["responses"]["ModelNotFoundException"];
-        };
-    };
-    "invoice.validateInvoice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "invoice.creditNote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    reason: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceModel"] | null;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "invoice.certifyFne": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    foreign_currency_rate?: number | null;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceModel"];
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "invoice.taxRates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxRateModel"][];
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
         };
     };
     "mfa.enable": {
@@ -6472,7 +5701,6 @@ export interface operations {
                     tax_id?: string | null;
                     currency_code: string;
                     address?: string[];
-                    invoice_settings?: string[];
                     shipment_settings?: string[];
                 };
             };
@@ -6507,27 +5735,12 @@ export interface operations {
                     tax_id?: string | null;
                     currency_code?: string;
                     address?: string[];
-                    invoice_settings?: string[];
                     shipment_settings?: {
                         reference_format?: string | null;
                         reference_prefix?: string | null;
                         road_reference_code?: string | null;
                     };
                     is_active?: boolean;
-                    /**
-                     * @description Identifiants FNE de la société. La clé d'API n'est acceptée que si
-                     *     elle est fournie — omise, elle reste inchangée ; elle ne ressort
-                     *     jamais (chiffrée et masquée à la sérialisation).
-                     */
-                    fne_settings?: {
-                        ncc?: string | null;
-                        point_of_sale?: string | null;
-                        establishment?: string | null;
-                        regime?: string | null;
-                        tax_center?: string | null;
-                        enabled?: boolean;
-                    };
-                    fne_api_key?: string | null;
                 };
             };
         };
@@ -7363,226 +6576,6 @@ export interface operations {
             422: components["responses"]["ValidationException"];
         };
     };
-    "payment.index": {
-        parameters: {
-            query?: {
-                party_id?: string;
-                invoice_id?: string;
-                method?: string;
-                from?: string;
-                to?: string;
-                include_cancelled?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["PaymentModel"][];
-                        /** @description Base path for paginator generated URLs. */
-                        path: string | null;
-                        /** @description Number of items shown per page. */
-                        per_page: number;
-                        /** @description The "cursor" that points to the next set of items. */
-                        next_cursor: string | null;
-                        /** Format: uri */
-                        next_page_url: string | null;
-                        /** @description The "cursor" that points to the previous set of items. */
-                        prev_cursor: string | null;
-                        /** Format: uri */
-                        prev_page_url: string | null;
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "payment.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    company_id: string;
-                    /** Format: uuid */
-                    party_id: string;
-                    method: string;
-                    method_reference?: string | null;
-                    currency_code: string;
-                    amount: number;
-                    /** Format: date-time */
-                    received_on: string;
-                    note?: string | null;
-                    allocations?: {
-                        /** Format: uuid */
-                        invoice_id: string;
-                        amount: number;
-                    }[];
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentModel"];
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "payment.show": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                paymentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            404: components["responses"]["ModelNotFoundException"];
-        };
-    };
-    "payment.cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                paymentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    reason: string;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentModel"];
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "payment.aged": {
-        parameters: {
-            query?: {
-                party_id?: string;
-                as_of?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        as_of: string;
-                        rows: string[];
-                        totals: {
-                            current: number;
-                            "1_30": number;
-                            "31_60": number;
-                            "61_90": number;
-                            over_90: number;
-                            total: number;
-                        };
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "payment.outstanding": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                partyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        party: {
-                            id: string;
-                            code: string;
-                            name: string;
-                        };
-                        invoices: {
-                            invoice_id: string;
-                            /**
-                             * @description La société encaissante se déduit de la facture : c'est
-                             *     elle qui porte la séquence légale du reçu.
-                             */
-                            company_id: string;
-                            number: string;
-                            due_date: string;
-                            currency_code: string;
-                            total: number;
-                            allocated: number;
-                            outstanding: number;
-                        }[];
-                        total: number;
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
     "portalAccount.invite": {
         parameters: {
             query?: never;
@@ -7808,78 +6801,6 @@ export interface operations {
                         url: string;
                         filename: string;
                     };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-        };
-    };
-    "portalInvoice.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            id: string;
-                            type: string;
-                            number: string | null;
-                            currency_code: string;
-                            total_incl_tax: number;
-                            paid: number;
-                            outstanding: number;
-                            /** @enum {string} */
-                            pay_status: "paid" | "partial" | "unpaid" | "n_a";
-                            issue_date: string | null;
-                            due_date: string | null;
-                            shipment: components["schemas"]["ShipmentModel"];
-                        }[];
-                        summary: {
-                            current: number;
-                            "1_30": number;
-                            "31_60": number;
-                            "61_90": number;
-                            over_90: number;
-                            total: number;
-                        };
-                        receipts: {
-                            reference: string;
-                            method: string;
-                            amount: number;
-                            received_on: string;
-                            note: string;
-                        }[];
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-        };
-    };
-    "portalInvoice.pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoiceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
                 };
             };
             401: components["responses"]["AuthenticationException"];
@@ -8546,125 +7467,6 @@ export interface operations {
             422: components["responses"]["ValidationException"];
         };
     };
-    "report.business": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        period: {
-                            from: string;
-                            to: string;
-                        };
-                        margin: {
-                            totals: {
-                                revenue: number;
-                                cost: number;
-                                margin: number;
-                                rate: number;
-                                won_count: number;
-                            };
-                            by_month: {
-                                month: string;
-                                revenue: number;
-                                cost: number;
-                                margin: number;
-                            }[];
-                            by_mode: {
-                                mode: string;
-                                revenue: number;
-                                cost: number;
-                                margin: number;
-                                rate: number;
-                                won_count: number;
-                            }[];
-                        };
-                        revenue: {
-                            total: number;
-                            by_month: {
-                                month: string;
-                                invoiced: number;
-                            }[];
-                            by_company: {
-                                company: string;
-                                invoiced: number;
-                            }[];
-                        };
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "report.export": {
-        parameters: {
-            query?: {
-                format?: "xlsx" | "pdf";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "report.agents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        period: {
-                            from: string;
-                            to: string;
-                        };
-                        agents: {
-                            agent_id: string;
-                            agent: string;
-                            dossiers: number;
-                            forecast_margin: number;
-                            real_margin: number;
-                            variance: number;
-                            real_rate: number;
-                        }[];
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
     "role.index": {
         parameters: {
             query?: never;
@@ -8815,13 +7617,6 @@ export interface operations {
                                 sub: null;
                                 /** @constant */
                                 url: "/bookings";
-                            }[];
-                            invoices: {
-                                id: string;
-                                label: string | null;
-                                sub: null;
-                                /** @constant */
-                                url: "/billing";
                             }[];
                         };
                     };

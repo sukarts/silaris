@@ -66,10 +66,10 @@ it('enregistre les informations légales et crée une agence', function (): void
 it('appose la marque du transitaire sur les PDF, jamais celle de la solution', function (): void {
     $ids = seedCore();
     DB::table('companies')->where('id', $ids['company'])->update(['legal_name' => 'SAHA TRANSIT SA']);
-    $invoiceId = seedInvoiceWithLine($ids);
+    $quoteId = seedAcceptedQuote($ids);
 
     $pdf = $this->withToken(tokenFor($ids['user_admin']))
-        ->get("/api/v1/invoices/{$invoiceId}/pdf")->assertOk()->getContent();
+        ->get("/api/v1/quotes/{$quoteId}/pdf")->assertOk()->getContent();
 
     expect($pdf)->toStartWith('%PDF')->not->toContain('SILARIS');
 });

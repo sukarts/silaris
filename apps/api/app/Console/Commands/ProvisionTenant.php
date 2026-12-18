@@ -130,7 +130,6 @@ final class ProvisionTenant extends Command
                     'legal_name' => $company, 'code' => $code,
                     'tax_id' => null, 'currency_code' => $currency,
                     'address' => json_encode(new \stdClass),
-                    'invoice_settings' => json_encode(['number_format' => 'F-{YEAR}-{SEQ:4}']),
                     'is_active' => true, 'created_at' => $now, 'updated_at' => $now,
                 ]);
 

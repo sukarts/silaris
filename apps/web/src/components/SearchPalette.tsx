@@ -18,7 +18,6 @@ const GROUP_LABELS: Record<string, string> = {
   parties: "Clients & fournisseurs",
   containers: "Conteneurs",
   bookings: "Bookings",
-  invoices: "Factures",
 };
 
 export function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -95,7 +94,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
           ref={inputRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Rechercher dossier, client, conteneur, booking, facture…"
+          placeholder="Rechercher dossier, client, conteneur, booking…"
           className="w-full border-b border-line bg-transparent px-4 py-3.5 text-sm text-ink placeholder:text-ink-3 focus:outline-none"
         />
         <div className="max-h-[50vh] overflow-y-auto p-2">

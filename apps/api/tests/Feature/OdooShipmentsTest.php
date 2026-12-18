@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Silaris\Modules\OdooSync\Application\Exception\InvoicingUnavailable;
 use Silaris\Modules\OdooSync\Application\Job\PushShipmentToOdoo;
+use Silaris\Modules\OdooSync\Application\Service\DossierInvoicing;
 use Silaris\Modules\OdooSync\Application\Service\EntityMap;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\SequenceReferenceGenerator;
@@ -210,4 +212,35 @@ it('active l envoi des dossiers depuis les paramètres et date la mise en servic
     $this->withToken($token)->getJson('/api/v1/odoo/status')->assertJson(['shipments_to_odoo' => true]);
     $this->app['auth']->forgetGuards();
     $this->withToken(tokenFor($ids['user_transit_agent']))->putJson('/api/v1/odoo/shipments', ['enabled' => false])->assertForbidden();
+});
+
+it('lit la facturation du dossier dans Odoo pour les contrôles d exploitation (D14)', function (): void {
+    $ids = seedCore();
+    app(TenantContext::class)->set($ids['tenant']);
+    $invoicing = app(DossierInvoicing::class);
+    [$s1, $s2, $s3] = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+
+    // Sans liaison Odoo : rien à vérifier.
+    expect($invoicing->forShipment($s1, 'IMP2026001'))->toBeNull();
+
+    shipmentsConnection($ids['tenant']);
+    // Les stubs Http::fake se cumulent (le premier gagne) : une réponse mutable par appel.
+    $search = Http::response([42]);
+    Http::fake([
+        'saha.odoo.com/json/2/account.analytic.account/search' => function () use (&$search) {
+            return $search;
+        },
+        'saha.odoo.com/json/2/account.analytic.account/read' => Http::response([['id' => 42, 'x_nb_factures' => 2, 'x_reste_client' => 350000.0]]),
+    ]);
+    expect($invoicing->forShipment($s1, 'IMP2026001'))->toBe(['invoiced' => true, 'outstanding' => 350000.0])
+        ->and(odooCalls('account.analytic.account/search')[0]['domain'])->toBe([['name', '=', 'IMP2026001']]);
+
+    // Dossier inconnu d'Odoo : non facturé (le contrôle bloque, il ne laisse pas passer).
+    $search = Http::response([]);
+    expect($invoicing->forShipment($s2, 'IMP2026002'))->toBe(['invoiced' => false, 'outstanding' => 0.0]);
+
+    // Odoo injoignable : refus explicite, tracé.
+    $search = Http::response('down', 503);
+    expect(fn () => $invoicing->forShipment($s3, 'IMP2026003'))->toThrow(InvoicingUnavailable::class)
+        ->and(DB::table('odoo_sync_logs')->where('entity_id', $s3)->where('status', 'failed')->exists())->toBeTrue();
 });

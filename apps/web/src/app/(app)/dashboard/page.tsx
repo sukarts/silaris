@@ -14,7 +14,6 @@ interface DashboardPayload {
     containers_active: number;
     delays: number;
     missing_documents: number;
-    revenue_month: number;
   };
   volumes: { month: string; import: number; export: number }[];
   alerts: { severity: "critical" | "warning" | "info"; title: string; context: string; shipment_id: string }[];
@@ -42,10 +41,6 @@ const MODE_LABEL: Record<string, string> = {
 
 const MONTH_LABEL = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("fr-FR", { notation: value >= 1_000_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
-}
-
 export default function DashboardPage() {
   const user = useAuth((state) => state.user);
   const { data, isLoading } = useQuery({
@@ -65,7 +60,6 @@ export default function DashboardPage() {
     { label: "Conteneurs actifs", value: kpis?.containers_active, sub: "affectations en cours", tone: "" },
     { label: "Retards détectés", value: kpis?.delays, sub: "vs ETA initiale", tone: kpis?.delays ? "text-crit" : "" },
     { label: "Docs manquants", value: kpis?.missing_documents, sub: "dossiers ouverts", tone: kpis?.missing_documents ? "text-warn" : "" },
-    { label: "CA opérationnel — mois", value: kpis ? formatMoney(kpis.revenue_month) : undefined, sub: "factures validées · XOF", tone: "" },
   ];
 
   return (

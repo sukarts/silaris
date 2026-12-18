@@ -41,10 +41,6 @@ return [
                 'filterableAttributes' => ['tenant_id'],
                 'searchableAttributes' => ['booking_number'],
             ],
-            'invoices' => [
-                'filterableAttributes' => ['tenant_id'],
-                'searchableAttributes' => ['number'],
-            ],
         ],
     ],
 ];

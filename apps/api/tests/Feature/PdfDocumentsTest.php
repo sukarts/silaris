@@ -8,18 +8,6 @@ use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
-it('génère le PDF d\'une facture avec le bon nom de fichier', function (): void {
-    $ids = seedCore();
-    $invoiceId = seedInvoiceWithLine($ids);
-
-    $response = $this->withToken(tokenFor($ids['user_admin']))->get("/api/v1/invoices/{$invoiceId}/pdf");
-
-    $response->assertOk()
-        ->assertHeader('Content-Type', 'application/pdf')
-        ->assertDownload('facture-F-2026-0001.pdf');
-    expect(str_starts_with((string) $response->getContent(), '%PDF'))->toBeTrue();
-});
-
 it('génère le PDF d\'une cotation', function (): void {
     $ids = seedCore();
     $quoteId = (string) Str::uuid7();
@@ -45,10 +33,10 @@ it('génère le PDF d\'une cotation', function (): void {
         ->assertDownload('cotation-Q-2026-0001.pdf');
 });
 
-it('refuse le PDF facture à un rôle sans invoices.read', function (): void {
+it('refuse le PDF d\'une cotation à un rôle sans quotes.read', function (): void {
     $ids = seedCore();
-    $invoiceId = seedInvoiceWithLine($ids);
+    $quoteId = seedAcceptedQuote($ids);
 
-    $this->withToken(tokenFor($ids['user_driver']))->get("/api/v1/invoices/{$invoiceId}/pdf")
+    $this->withToken(tokenFor($ids['user_driver']))->get("/api/v1/quotes/{$quoteId}/pdf")
         ->assertForbidden();
 });

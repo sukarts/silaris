@@ -15,12 +15,6 @@ interface Expense {
   supplier_invoice_number: string | null;
   supplier: { code: string; name: string } | null;
 }
-interface Side { margin: number; rate: number }
-interface Margin {
-  forecast: Side & { sell: number; cost: number };
-  real: Side & { revenue: number; cost: number; pending_cost: number };
-  variance: number;
-}
 
 const STATUS: Record<string, [string, string]> = {
   recorded: ["Enregistrée", "bg-paper text-ink-3"],
@@ -42,7 +36,7 @@ export function ExpensesCard({ shipmentId }: { shipmentId: string }) {
     queryKey: key,
     queryFn: async () => {
       const { data: r } = await rawApi.GET(`/v1/shipments/${shipmentId}/expenses`);
-      return r as { data: Expense[]; margin: Margin };
+      return r as { data: Expense[] };
     },
   });
 
@@ -63,27 +57,16 @@ export function ExpensesCard({ shipmentId }: { shipmentId: string }) {
     onSuccess: invalidate,
   });
 
-  const m = data?.margin;
-  const varianceTone = !m ? "" : m.variance >= 0 ? "text-ok" : "text-crit";
-
   return (
     <div className="rounded-xl border border-line bg-surface shadow-sm">
       <div className="flex items-center border-b border-line px-4 py-3">
-        <span className="text-[13px] font-bold">Charges &amp; marge</span>
+        <span className="text-[13px] font-bold">Dépenses</span>
         {canCreate && (
           <button onClick={() => setOpen((v) => !v)} className="ml-auto text-xs font-semibold text-sea hover:underline">
             {open ? "Fermer" : "+ Dépense"}
           </button>
         )}
       </div>
-
-      {m && (
-        <div className="grid grid-cols-3 gap-px bg-line">
-          <Cell label="Marge prévisionnelle" value={money(m.forecast.margin)} sub={`${m.forecast.rate} %`} />
-          <Cell label="Marge réelle" value={money(m.real.margin)} sub={`CA ${money(m.real.revenue)} − coût ${money(m.real.cost)}`} />
-          <Cell label="Écart" value={`${m.variance >= 0 ? "+" : ""}${money(m.variance)}`} sub={m.real.pending_cost > 0 ? `${money(m.real.pending_cost)} en attente` : "réel vs prévu"} tone={varianceTone} />
-        </div>
-      )}
 
       {open && canCreate && (
         <div className="border-b border-line bg-paper/40 p-4">
@@ -131,16 +114,6 @@ export function ExpensesCard({ shipmentId }: { shipmentId: string }) {
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-function Cell({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: string }) {
-  return (
-    <div className="bg-surface px-4 py-3">
-      <div className="text-[10px] uppercase tracking-wider text-ink-3">{label}</div>
-      <div className={`mono mt-1 text-base font-bold ${tone ?? ""}`}>{value}</div>
-      <div className="text-[11px] text-ink-3">{sub}</div>
     </div>
   );
 }

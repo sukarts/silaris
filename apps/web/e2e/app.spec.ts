@@ -12,7 +12,7 @@ test("connexion, tableau de bord et liste des dossiers", async ({ page }) => {
   // Dashboard : KPIs réels chargés depuis l'API
   await expect(page).toHaveURL(/\/dashboard/);
   await expect(page.getByText("Dossiers actifs")).toBeVisible();
-  await expect(page.getByText("CA opérationnel — mois")).toBeVisible();
+  await expect(page.getByText("Retards détectés")).toBeVisible();
 
   // Navigation dossiers : lignes présentes
   await page.getByRole("link", { name: "Dossiers", exact: true }).click();

@@ -19,7 +19,7 @@ function seedOtherTenant(): array
     $b = ['tenant' => (string) Str::uuid7()];
     DB::table('tenants')->insert(['id' => $b['tenant'], 'name' => 'Autre Co', 'slug' => 'b-'.Str::random(6), 'created_at' => now(), 'updated_at' => now()]);
     $b['company'] = (string) Str::uuid7();
-    DB::table('companies')->insert(['id' => $b['company'], 'tenant_id' => $b['tenant'], 'legal_name' => 'Autre SA', 'code' => 'OTH', 'currency_code' => 'XOF', 'invoice_settings' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('companies')->insert(['id' => $b['company'], 'tenant_id' => $b['tenant'], 'legal_name' => 'Autre SA', 'code' => 'OTH', 'currency_code' => 'XOF', 'created_at' => now(), 'updated_at' => now()]);
     $b['branch'] = (string) Str::uuid7();
     DB::table('branches')->insert(['id' => $b['branch'], 'tenant_id' => $b['tenant'], 'company_id' => $b['company'], 'name' => 'Agence B', 'code' => 'OTB', 'created_at' => now(), 'updated_at' => now()]);
     $b['user'] = (string) Str::uuid7();
@@ -96,7 +96,6 @@ it('traite l\'identifiant d\'un autre tenant comme inexistant', function (): voi
     $this->withToken($admin)->postJson("/api/v1/shipments/{$b['shipment']}/assign", ['agent_id' => $ids['user_transit_agent']])->assertNotFound();
     $this->withToken($admin)->postJson("/api/v1/shipments/step-requests/{$b['step_request']}/decide", ['decision' => 'rejected', 'note' => 'x'])->assertNotFound();
     $this->withToken($admin)->patchJson("/api/v1/road/devices/{$b['device']}", ['is_active' => false])->assertNotFound();
-    $this->withToken($admin)->postJson("/api/v1/invoices/from-quote/{$b['quote']}")->assertNotFound();
     $this->withToken($admin)->postJson("/api/v1/shipments/{$b['shipment']}/tracking/subscribe", ['subject_type' => 'bl', 'number' => 'MSCUBL1'])->assertNotFound();
 
     // Rien n'a bougé chez B.

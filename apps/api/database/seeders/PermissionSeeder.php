@@ -34,11 +34,8 @@ class PermissionSeeder extends Seeder
         'complaints' => ['read', 'create', 'update', 'resolve'],
         'quotes' => ['read', 'create', 'update', 'delete', 'approve', 'send', 'accept'],
         'tariffs' => ['read', 'create', 'update', 'delete', 'import'],
-        'invoices' => ['read', 'create', 'update', 'validate', 'credit', 'export', 'sync_odoo', 'certify_fne'],
-        'payments' => ['read', 'create', 'cancel'],
         'documents' => ['read', 'create', 'update', 'delete', 'download', 'archive'],
         'notifications' => ['read', 'manage_templates'],
-        'reports' => ['read', 'export', 'schedule'],
         'dashboard' => ['read', 'customize'],
         'audit' => ['read', 'export'],
         'users' => ['read', 'create', 'update', 'deactivate', 'reset_mfa'],
@@ -60,8 +57,8 @@ class PermissionSeeder extends Seeder
         'director' => ['label' => 'Directeur', 'perms' => [
             'shipments.read', 'shipments.export', 'bookings.read', 'containers.read', 'bl.read',
             'consolidations.read', 'awb.read', 'road.read', 'pod.read', 'tracking.read',
-            'crm.*', 'complaints.read', 'quotes.read', 'tariffs.read', 'invoices.read', 'invoices.export',
-            'documents.read', 'documents.download', 'reports.*', 'dashboard.*', 'audit.read', 'audit.export',
+            'crm.*', 'complaints.read', 'quotes.read', 'tariffs.read',
+            'documents.read', 'documents.download', 'dashboard.*', 'audit.read', 'audit.export',
             'users.read', 'odoo.read', 'expenses.*',
             // Ouverture exceptionnelle d'un dossier sans accord client : le
             // directeur en répond, la trace le nomme.
@@ -78,17 +75,16 @@ class PermissionSeeder extends Seeder
             'shipments.approve_step', 'shipments.assign', 'shipments.export',
             'bookings.*', 'containers.*', 'bl.*', 'consolidations.*', 'awb.*',
             'road.*', 'pod.*', 'tracking.*', 'crm.read', 'complaints.*',
-            'quotes.read', 'invoices.read', 'invoices.create',
+            'quotes.read',
             'expenses.read', 'expenses.create', 'expenses.update',
-            'documents.*', 'notifications.read', 'reports.read', 'dashboard.*',
+            'documents.*', 'notifications.read', 'dashboard.*',
         ]],
         'ops_manager' => ['label' => 'Responsable transit / exploitation', 'perms' => [
             'packages.*',
             'shipments.*', 'bookings.*', 'containers.*', 'bl.*', 'consolidations.*', 'awb.*',
             'road.*', 'pod.*', 'tracking.*', 'crm.read', 'complaints.*', 'quotes.read',
-            'invoices.read', 'invoices.create', 'invoices.validate',
             'expenses.read', 'expenses.create', 'expenses.update', 'expenses.delete',
-            'documents.*', 'notifications.read', 'reports.read', 'reports.export', 'dashboard.*', 'users.read',
+            'documents.*', 'notifications.read', 'dashboard.*', 'users.read',
         ]],
         'transit_agent' => ['label' => 'Agent Transit', 'perms' => [
             'packages.read', 'packages.create', 'packages.scan',
@@ -98,7 +94,7 @@ class PermissionSeeder extends Seeder
             'bookings.*', 'containers.*', 'bl.read', 'bl.create', 'bl.update', 'consolidations.read', 'consolidations.create', 'consolidations.update',
             'awb.read', 'awb.create', 'awb.update', 'road.read', 'road.create', 'road.update', 'pod.read',
             'tracking.*', 'crm.read', 'complaints.read', 'complaints.create',
-            'quotes.read', 'invoices.read', 'invoices.create',
+            'quotes.read',
             'expenses.read', 'expenses.create', 'expenses.update',
             'documents.read', 'documents.create', 'documents.update', 'documents.download',
             'notifications.read', 'dashboard.read', 'dashboard.customize',
@@ -114,28 +110,23 @@ class PermissionSeeder extends Seeder
             'crm.read', 'crm.create', 'crm.delete', 'crm.export', 'crm.convert',
             'complaints.read', 'complaints.create', 'tariffs.read',
             'quotes.read', 'quotes.create', 'quotes.update', 'quotes.delete', 'quotes.send', 'quotes.accept',
-            'shipments.read', 'tracking.read', 'invoices.read',
+            'shipments.read', 'tracking.read',
             'documents.read', 'documents.download', 'notifications.read', 'dashboard.read', 'dashboard.customize',
-            'reports.read',
         ]],
         'accountant' => ['label' => 'Comptable', 'perms' => [
-            // Il tient les factures et les fait certifier par la DGI (FNE).
-            'invoices.read', 'invoices.export', 'invoices.sync_odoo', 'invoices.certify_fne',
-            // Il encaisse et impute ; l'annulation d'un règlement déjà porté en
-            // caisse relève du responsable financier.
-            'payments.read', 'payments.create',
-            // Il ouvre une fiche client au besoin ; la modification d'un tiers
+            // Factures et règlements se tiennent dans Odoo (étape 29) ; ici, il
+            // ouvre une fiche client au besoin ; la modification d'un tiers
             // existant reste à l'admin, la direction et le responsable financier.
             'quotes.read', 'crm.read', 'crm.create', 'shipments.read',
             // Il saisit et contrôle les factures fournisseurs des dossiers.
             'expenses.read', 'expenses.create', 'expenses.update', 'expenses.validate',
-            'odoo.*', 'reports.read', 'reports.export', 'dashboard.read', 'documents.read', 'documents.download',
+            'odoo.*', 'dashboard.read', 'documents.read', 'documents.download',
         ]],
         'finance_manager' => ['label' => 'Responsable financier', 'perms' => [
             'packages.force_delivery',
-            'invoices.*', 'payments.*', 'quotes.read', 'tariffs.read', 'crm.read', 'crm.create', 'crm.update',
+            'quotes.read', 'tariffs.read', 'crm.read', 'crm.create', 'crm.update',
             'expenses.*',
-            'shipments.read', 'odoo.*', 'reports.*', 'dashboard.*', 'audit.read',
+            'shipments.read', 'odoo.*', 'dashboard.*', 'audit.read',
             'documents.read', 'documents.download', 'notifications.read',
         ]],
         'sales_manager' => ['label' => 'Responsable commercial', 'perms' => [
@@ -143,8 +134,8 @@ class PermissionSeeder extends Seeder
             // financier) : il crée et convertit, sans corriger une fiche existante.
             'crm.read', 'crm.create', 'crm.delete', 'crm.export', 'crm.convert',
             'complaints.*', 'quotes.*', 'tariffs.*',
-            'shipments.read', 'tracking.read', 'invoices.read',
-            'documents.read', 'documents.download', 'reports.*', 'dashboard.*',
+            'shipments.read', 'tracking.read',
+            'documents.read', 'documents.download', 'dashboard.*',
             'notifications.read', 'users.read',
         ]],
         'warehouse' => ['label' => 'Réceptionnaire / Magasinier', 'perms' => [
@@ -175,6 +166,11 @@ class PermissionSeeder extends Seeder
                 );
             }
         }
+
+        // Une permission retirée du catalogue disparaît partout, rôles personnalisés compris :
+        // plus aucune route ne la contrôle, la garder tromperait l'écran des rôles.
+        DB::table('role_permissions')->whereNotIn('permission_key', $allKeys)->delete();
+        DB::table('permissions')->whereNotIn('key', $allKeys)->delete();
 
         // 2. Rôles système + affectations
         foreach (self::ROLES as $roleKey => $def) {
