@@ -4934,6 +4934,122 @@
                 }
             }
         },
+        "/v1/odoo/purge": {
+            "get": {
+                "operationId": "odoo.purge",
+                "summary": "GET /v1/odoo/purge \u2014 \u00e9tat de la remise \u00e0 blanc et slug du tenant, \u00e0 taper pour confirmer l'effacement",
+                "tags": [
+                    "Odoo"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "purge": {},
+                                        "slug": {}
+                                    },
+                                    "required": [
+                                        "purge",
+                                        "slug"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "odoo.startPurge",
+                "summary": "POST /v1/odoo/purge \u2014 remise \u00e0 blanc avant la reprise : efface les donn\u00e9es saisies, garde la structure.\nSimul\u00e9e sauf apply, qui exige le slug du tenant en confirmation. Tourne dans le worker ; l'\u00e9cran suit son rapport",
+                "tags": [
+                    "Odoo"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "apply": {
+                                        "type": "boolean"
+                                    },
+                                    "confirm": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 64
+                                    }
+                                },
+                                "required": [
+                                    "apply"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "purge": {}
+                                    },
+                                    "required": [
+                                        "purge"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Une remise \u00e0 blanc est d\u00e9j\u00e0 en cours."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/v1/webhooks/odoo/{token}": {
             "post": {
                 "operationId": "controller.odooWebhook",
@@ -14356,13 +14472,118 @@
                 "title": "PartyModel"
             },
             "PurchaseRequestModel": {
-                "type": "array",
-                "items": {
-                    "type": "string"
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "company_id": {
+                        "type": "string"
+                    },
+                    "shipment_id": {
+                        "type": "string"
+                    },
+                    "supplier_id": {
+                        "type": "string"
+                    },
+                    "quote_line_id": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "string"
+                    },
+                    "currency_code": {
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "odoo_id": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "odoo_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "refusal_reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_by": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "submitted_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "decided_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
                 },
-                "minItems": 0,
-                "maxItems": 0,
-                "additionalItems": false,
+                "required": [
+                    "id",
+                    "tenant_id",
+                    "company_id",
+                    "shipment_id",
+                    "supplier_id",
+                    "quote_line_id",
+                    "label",
+                    "amount",
+                    "currency_code",
+                    "note",
+                    "status",
+                    "odoo_id",
+                    "odoo_name",
+                    "refusal_reason",
+                    "created_by",
+                    "submitted_at",
+                    "decided_at",
+                    "created_at",
+                    "updated_at"
+                ],
                 "title": "PurchaseRequestModel"
             },
             "QuoteModel": {
@@ -14503,6 +14724,18 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "parent_quote_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "shipment_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -14535,7 +14768,9 @@
                     "approved_at",
                     "hs_code",
                     "customs_value",
-                    "customs_regime"
+                    "customs_regime",
+                    "parent_quote_id",
+                    "shipment_id"
                 ],
                 "title": "QuoteModel"
             },

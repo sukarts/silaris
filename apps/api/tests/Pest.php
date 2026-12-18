@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -229,4 +230,12 @@ function seedDossierWithQuotedLines(array $ids): array
         'honoraires' => seedQuoteLine($quoteId, 'HON', 'Honoraires', 400_000, null, 2),
         'supplier' => seedSupplier($ids, 'Manutention SA', 310),
     ];
+}
+
+function uploadProof(array $ids, string $shipmentId, string $token): string
+{
+    return test()->withToken($token)->post('/api/v1/documents', [
+        'shipment_id' => $shipmentId, 'type' => 'purchase_proof', 'title' => 'Facture pro forma acconage',
+        'file' => UploadedFile::fake()->create('proforma.pdf', 10, 'application/pdf'),
+    ])->assertCreated()->json('document.id');
 }

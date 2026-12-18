@@ -498,6 +498,7 @@ function OdooTab({ canConfigure }: { canConfigure: boolean }) {
       <OdooForm key={connection?.base_url ?? "new"} initial={connection} canConfigure={canConfigure} />
       {connection && <OdooLinks status={data} canConfigure={canConfigure} />}
       {connection && <OdooReprise canConfigure={canConfigure} />}
+      {canConfigure && <TenantPurge />}
     </section>
   );
 }
@@ -766,6 +767,77 @@ export default function SettingsPage() {
       {tab === "company" && <CompanyTab company={company} canUpdate={canUpdate} />}
       {tab === "branches" && <BranchesTab company={company} canCreate={canCreateBranch} />}
       {tab === "odoo" && <OdooTab canConfigure={canConfigureOdoo} />}
+    </div>
+  );
+}
+
+/** Étape 29, lot 4 — remise à blanc avant la reprise : efface les données saisies, garde utilisateurs, paramètres et liaison Odoo. */
+function TenantPurge() {
+  const queryClient = useQueryClient();
+  const [confirm, setConfirm] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+
+  const { data } = useQuery({
+    queryKey: ["tenant-purge"],
+    queryFn: async () => (await rawApi.GET("/v1/odoo/purge")).data as { purge: Reprise | null; slug: string },
+    refetchInterval: (query) => (query.state.data?.purge?.status === "running" ? 2000 : false),
+  });
+  const purge = data?.purge ?? null;
+
+  const start = useMutation({
+    mutationFn: async (apply: boolean) => {
+      const { data: r, error } = await rawApi.POST("/v1/odoo/purge", { body: { apply, confirm: apply ? confirm : null } });
+      if (error) throw new Error(problemMessage(error));
+      return (r as { purge: Reprise | null }).purge;
+    },
+    onSuccess: (p) => {
+      setMessage(null);
+      setConfirm("");
+      queryClient.setQueryData(["tenant-purge"], { purge: p, slug: data?.slug ?? "" });
+      void queryClient.invalidateQueries();
+    },
+    onError: (e) => setMessage(e.message),
+  });
+
+  const running = purge?.status === "running" || start.isPending;
+  const label = purge?.apply ? "Remise à blanc" : "Simulation";
+  const armed = data?.slug !== undefined && confirm === data.slug;
+
+  return (
+    <div className="mt-6 flex flex-col gap-3 border-t border-line pt-5">
+      <h3 className="text-sm font-bold">Remise à blanc avant la reprise</h3>
+      <p className="text-xs text-ink-3">
+        Efface tout ce qui a été saisi dans SILARIS : dossiers et leurs pièces, cotations, demandes d&apos;achat, tiers, documents,
+        journaux. Restent les utilisateurs, rôles, sociétés, agences, paramètres, la liaison Odoo et les grilles tarifaires
+        générales. <strong className="text-crit">Irréversible.</strong> Simulez d&apos;abord : le rapport compte ce qui partirait.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <button type="button" onClick={() => start.mutate(false)} disabled={running} className={buttonSecondary}>
+          Simuler
+        </button>
+        <Field label={`Tapez « ${data?.slug ?? "…"} » pour confirmer`}>
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={running} className={`${inputClass} mono`} autoComplete="off" />
+        </Field>
+        <button type="button" disabled={running || !armed} className={`${buttonPrimary} !bg-crit`}
+          onClick={() => window.confirm("Effacer définitivement toutes les données saisies de ce tenant ? Les utilisateurs et la liaison Odoo sont conservés.") && start.mutate(true)}>
+          Purger les données
+        </button>
+      </div>
+      {message && <p className="text-[12px] text-crit" role="status">{message}</p>}
+      {purge && (
+        <div className="flex flex-col gap-1">
+          <p className="text-[12px] text-ink-2" role="status">
+            {purge.status === "running"
+              ? `${label} en cours…`
+              : `${label} ${purge.status === "done" ? "terminée" : "en échec"}${purge.finished_at ? ` le ${new Date(purge.finished_at).toLocaleString("fr-FR")}` : ""}`}
+          </p>
+          {purge.output && (
+            <pre className="mono max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-3 text-[11px] leading-relaxed">
+              {purge.output}
+            </pre>
+          )}
+        </div>
+      )}
     </div>
   );
 }
