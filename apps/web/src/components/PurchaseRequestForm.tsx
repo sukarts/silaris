@@ -11,9 +11,17 @@ export interface QuoteLineBudget {
   service_code: string;
   description: string;
   currency_code: string;
+  quote_number: string;
+  amendment: boolean;
   quoted_cost: number | null;
   requested: number;
   remaining: number | null;
+}
+export interface DossierQuote {
+  id: string;
+  number: string;
+  status: string;
+  total_amount?: string;
 }
 export interface PurchaseRequest {
   id: string;

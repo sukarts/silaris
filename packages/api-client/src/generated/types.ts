@@ -6917,10 +6917,14 @@ export interface operations {
                             service_code: string;
                             description: string;
                             currency_code: string;
+                            quote_number: string;
+                            amendment: boolean;
                             quoted_cost: number | null;
                             requested: number;
                             remaining: number | null;
                         }[];
+                        quote: Record<string, never> | null;
+                        amendments: Record<string, never>[];
                     };
                 };
             };
@@ -7125,22 +7129,24 @@ export interface operations {
             content: {
                 "application/json": {
                     /** Format: uuid */
-                    company_id: string;
+                    parent_quote_id?: string | null;
                     /** Format: uuid */
-                    party_id: string;
+                    company_id?: string;
                     /** Format: uuid */
-                    owner_id: string;
+                    party_id?: string;
+                    /** Format: uuid */
+                    owner_id?: string;
                     /** @enum {string} */
-                    mode: "sea_fcl" | "sea_lcl" | "air" | "road" | "multimodal";
+                    mode?: "sea_fcl" | "sea_lcl" | "air" | "road" | "multimodal";
                     /** @enum {string} */
-                    direction: "import" | "export" | "transit";
-                    origin_locode: string;
-                    destination_locode: string;
-                    incoterm_code: string;
-                    currency_code: string;
+                    direction?: "import" | "export" | "transit";
+                    origin_locode?: string;
+                    destination_locode?: string;
+                    incoterm_code?: string;
+                    currency_code?: string;
                     cargo_summary?: string[];
                     /** Format: date-time */
-                    valid_until: string;
+                    valid_until?: string;
                     lines: {
                         service_code: string;
                         description: string;

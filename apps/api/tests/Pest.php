@@ -52,7 +52,7 @@ function seedAcceptedQuote(array $ids, ?string $clientId = null, array $override
         'id' => $quoteId,
         'tenant_id' => $ids['tenant'],
         'company_id' => $ids['company'],
-        'number' => 'Q-'.date('Y').'-'.substr($quoteId, 0, 4),
+        'number' => 'Q-'.date('Y').'-'.substr($quoteId, -4),
         'party_id' => $clientId ?? $ids['client'],
         'owner_id' => $ids['user_admin'],
         'status' => 'accepted',
@@ -190,4 +190,43 @@ function seedDossierWithForecast(array $ids): string
     DB::table('shipments')->where('id', $shipmentId)->update(['quote_id' => $quoteId]);
 
     return $shipmentId;
+}
+
+/** Ligne de la cotation acceptée du dossier : coût coté = quantité × prix d'achat. */
+function seedQuoteLine(string $quoteId, string $code, string $description, float $sell, ?float $buy, int $position = 1): string
+{
+    $id = (string) Str::uuid7();
+    DB::table('quote_lines')->insert([
+        'id' => $id, 'quote_id' => $quoteId, 'position' => $position, 'service_code' => $code, 'description' => $description,
+        'quantity' => 1, 'unit' => 'flat', 'unit_price' => $sell, 'currency_code' => 'XOF', 'buy_price' => $buy,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    return $id;
+}
+
+function seedSupplier(array $ids, string $name, ?int $odooId): string
+{
+    $id = (string) Str::uuid7();
+    DB::table('parties')->insert([
+        'id' => $id, 'tenant_id' => $ids['tenant'], 'type' => 'supplier', 'supplier_kind' => 'trucker', 'code' => 'FOU-'.substr($id, -3),
+        'name' => $name, 'odoo_id' => $odooId, 'payment_terms_days' => 0, 'notification_prefs' => '{}', 'tags' => '[]',
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    return $id;
+}
+
+/** Dossier avec sa cotation acceptée et deux lignes : Acconage (coût coté 450 000) et Honoraires (sans coût). */
+function seedDossierWithQuotedLines(array $ids): array
+{
+    $shipmentId = seedDossierWithForecast($ids);
+    $quoteId = (string) DB::table('shipments')->where('id', $shipmentId)->value('quote_id');
+
+    return [
+        'shipment' => $shipmentId,
+        'acconage' => seedQuoteLine($quoteId, 'ACC', 'Acconage', 600_000, 450_000),
+        'honoraires' => seedQuoteLine($quoteId, 'HON', 'Honoraires', 400_000, null, 2),
+        'supplier' => seedSupplier($ids, 'Manutention SA', 310),
+    ];
 }

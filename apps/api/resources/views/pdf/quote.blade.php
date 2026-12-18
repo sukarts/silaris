@@ -68,6 +68,9 @@
                 <div class="h1">COTATION</div>
                 <table class="meta" style="margin-left: auto; width: auto; text-align: right;">
                     <tr><td class="muted" style="padding-right: 10px;">Numéro</td><td><strong>{{ $quote->number }}</strong>@if ($quote->revision > 1) rév. {{ $quote->revision }}@endif</td></tr>
+                    @if ($quote->parent_quote_id)
+                    <tr><td class="muted" style="padding-right: 10px;">Avenant de</td><td><strong>{{ $quote->parent?->number }}</strong></td></tr>
+                    @endif
                     <tr><td class="muted" style="padding-right: 10px;">Valable jusqu'au</td><td>{{ \Illuminate\Support\Carbon::parse($quote->valid_until)->format('d/m/Y') }}</td></tr>
                 </table>
             </td>

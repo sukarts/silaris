@@ -56,6 +56,7 @@ class PurchaseRequestController
         return response()->json([
             'data' => PurchaseRequestModel::where('shipment_id', $shipmentId)->with(self::WITH)->orderByDesc('created_at')->get(),
             'quote_lines' => $this->guard->budgetsFor($shipmentId),
+            ...$this->guard->quotesFor($shipmentId),
         ]);
     }
 

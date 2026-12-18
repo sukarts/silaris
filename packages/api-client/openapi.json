@@ -8243,6 +8243,12 @@
                                                     "currency_code": {
                                                         "type": "string"
                                                     },
+                                                    "quote_number": {
+                                                        "type": "string"
+                                                    },
+                                                    "amendment": {
+                                                        "type": "boolean"
+                                                    },
                                                     "quoted_cost": {
                                                         "type": [
                                                             "number",
@@ -8264,16 +8270,32 @@
                                                     "service_code",
                                                     "description",
                                                     "currency_code",
+                                                    "quote_number",
+                                                    "amendment",
                                                     "quoted_cost",
                                                     "requested",
                                                     "remaining"
                                                 ]
                                             }
+                                        },
+                                        "quote": {
+                                            "type": [
+                                                "object",
+                                                "null"
+                                            ]
+                                        },
+                                        "amendments": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
                                         }
                                     },
                                     "required": [
                                         "data",
-                                        "quote_lines"
+                                        "quote_lines",
+                                        "quote",
+                                        "amendments"
                                     ]
                                 }
                             }
@@ -8681,6 +8703,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
+                                    "parent_quote_id": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "format": "uuid"
+                                    },
                                     "company_id": {
                                         "type": "string",
                                         "format": "uuid"
@@ -8816,16 +8845,6 @@
                                     }
                                 },
                                 "required": [
-                                    "company_id",
-                                    "party_id",
-                                    "owner_id",
-                                    "mode",
-                                    "direction",
-                                    "origin_locode",
-                                    "destination_locode",
-                                    "incoterm_code",
-                                    "currency_code",
-                                    "valid_until",
                                     "lines"
                                 ]
                             }

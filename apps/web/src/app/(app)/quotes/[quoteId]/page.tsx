@@ -19,6 +19,7 @@ interface QuoteLine {
   quantity: string;
   unit: string;
   unit_price: string;
+  buy_price?: string | null;
   currency_code: string;
   line_total?: string;
 }
@@ -39,6 +40,10 @@ interface Quote {
   approved_at: string | null;
   sent_at: string | null;
   rejection_reason: string | null;
+  parent_quote_id: string | null;
+  parent: { id: string; number: string } | null;
+  shipment: { id: string; reference: string } | null;
+  dossier_id: string | null;
   party: { id: string; name: string; code: string };
   lines: QuoteLine[];
 }
@@ -68,9 +73,11 @@ export default function QuoteDetailPage() {
   const canSend = useCan("quotes.send");
   const canAccept = useCan("quotes.accept");
   const canUpdate = useCan("quotes.update");
+  const canCreate = useCan("quotes.create");
 
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [amending, setAmending] = useState(false);
   const [draftLines, setDraftLines] = useState<QuoteLine[]>([]);
 
   const { data: quote, isLoading } = useQuery({
@@ -122,12 +129,37 @@ export default function QuoteDetailPage() {
             unit_price: Number(line.unit_price) || 0,
             currency_code: line.currency_code,
             category: line.category,
+            buy_price: line.buy_price === "" || line.buy_price == null ? null : Number(line.buy_price),
           })),
         },
       });
       if (problem) throw problem;
     },
     onSuccess: () => { setError(null); setEditing(false); invalidate(); },
+    onError: (problem) => setError(problemMessage(problem)),
+  });
+
+  const amend = useMutation({
+    mutationFn: async () => {
+      const { data, error: problem } = await rawApi.POST("/v1/quotes", {
+        body: {
+          parent_quote_id: quoteId,
+          lines: draftLines.map((line) => ({
+            category: line.category,
+            service_code: line.service_code || "DIVERS",
+            description: line.description,
+            quantity: Number(line.quantity) || 0,
+            unit: line.unit,
+            unit_price: Number(line.unit_price) || 0,
+            currency_code: line.currency_code,
+            buy_price: line.buy_price === "" || line.buy_price == null ? null : Number(line.buy_price),
+          })),
+        },
+      });
+      if (problem) throw problem;
+      return data as { id: string };
+    },
+    onSuccess: (created) => { setError(null); setAmending(false); invalidate(); router.push(`/quotes/${created.id}`); },
     onError: (problem) => setError(problemMessage(problem)),
   });
 
@@ -145,7 +177,8 @@ export default function QuoteDetailPage() {
   if (!quote) return <div className="text-ink-3">Cotation introuvable.</div>;
 
   const isDraft = quote.status === "draft";
-  const grouped = groups.length > 1 && !editing;
+  const grouped = groups.length > 1 && !editing && !amending;
+  const canAmend = quote.status === "accepted" && quote.parent_quote_id === null && quote.dossier_id !== null && canCreate;
 
   const startEdit = () => {
     setDraftLines(quote.lines.map((l) => ({
@@ -155,6 +188,7 @@ export default function QuoteDetailPage() {
       quantity: String(l.quantity),
       unit: l.unit,
       unit_price: String(l.unit_price),
+      buy_price: l.buy_price == null ? "" : String(l.buy_price),
       currency_code: l.currency_code,
     })));
     setEditing(true);
@@ -175,6 +209,12 @@ export default function QuoteDetailPage() {
             {quote.party.name} <span className="text-ink-3">({quote.party.code})</span> · {MODE_LABEL[quote.mode] ?? quote.mode} ·{" "}
             {quote.origin_locode} → {quote.destination_locode} · Incoterm {quote.incoterm_code}
           </p>
+          {quote.parent && (
+            <p className="text-[13px] text-ink-2">
+              Avenant de <Link href={`/quotes/${quote.parent.id}`} className="mono font-semibold text-sea hover:underline">{quote.parent.number}</Link>
+              {quote.shipment && <> · dossier <Link href={`/shipments/${quote.shipment.id}`} className="mono font-semibold text-sea hover:underline">{quote.shipment.reference}</Link></>}
+            </p>
+          )}
         </div>
         <span className={`ml-auto rounded-full px-2.5 py-1 text-[11px] font-semibold ${STATUS_TONE[quote.status]}`}>
           {STATUS_LABEL[quote.status]}
@@ -187,7 +227,7 @@ export default function QuoteDetailPage() {
 
       {error && <div className="rounded-lg bg-crit-soft px-3 py-2 text-[13px] text-crit">{error}</div>}
 
-      {!editing && (
+      {!editing && !amending && (
         <div className="flex flex-wrap gap-2">
           {isDraft && !quote.approved_at && canApprove && (
             <button onClick={() => approve.mutate()} disabled={approve.isPending} className={buttonPrimary}>
@@ -212,6 +252,9 @@ export default function QuoteDetailPage() {
           {isDraft && canUpdate && (
             <button onClick={startEdit} className={buttonSecondary}>Modifier</button>
           )}
+          {canAmend && (
+            <button onClick={() => { setDraftLines([]); setAmending(true); setError(null); }} className={buttonSecondary}>Créer un avenant</button>
+          )}
           <button
             onClick={() => downloadFile(`/v1/quotes/${quote.id}/pdf`, `${quote.number}.pdf`).catch(() => undefined)}
             className={buttonSecondary}
@@ -221,7 +264,18 @@ export default function QuoteDetailPage() {
         </div>
       )}
 
-      {editing ? (
+      {amending ? (
+        <LineEditor
+          lines={draftLines}
+          currency={quote.currency_code}
+          onChange={setDraftLines}
+          total={editedTotal}
+          saving={amend.isPending}
+          onSave={() => amend.mutate()}
+          onCancel={() => { setAmending(false); setError(null); }}
+          notice="Avenant : frais imprévus refacturés (surestaries, détention, immobilisation camion…). Il suit le circuit habituel — validation, envoi, acceptation du client — avant d'ouvrir le budget des demandes d'achat."
+        />
+      ) : editing ? (
         <LineEditor
           lines={draftLines}
           currency={quote.currency_code}
@@ -319,7 +373,7 @@ function QuoteGroup({
 }
 
 function LineEditor({
-  lines, currency, onChange, total, saving, onSave, onCancel,
+  lines, currency, onChange, total, saving, onSave, onCancel, notice,
 }: {
   lines: QuoteLine[];
   currency: string;
@@ -328,6 +382,7 @@ function LineEditor({
   saving: boolean;
   onSave: () => void;
   onCancel: () => void;
+  notice?: string;
 }) {
   const catalog = useServiceCatalog();
   const update = (index: number, patch: Partial<QuoteLine>) =>
@@ -348,7 +403,7 @@ function LineEditor({
   };
   const remove = (index: number) => onChange(lines.filter((_, i) => i !== index));
   const add = (category: LineCategory) =>
-    onChange([...lines, { category, service_code: "", description: "", quantity: "1", unit: "flat", unit_price: "0", currency_code: currency }]);
+    onChange([...lines, { category, service_code: "", description: "", quantity: "1", unit: "flat", unit_price: "0", buy_price: "", currency_code: currency }]);
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 shadow-sm">
@@ -362,6 +417,7 @@ function LineEditor({
               <th className="px-2 py-2 text-right">Quantité</th>
               <th className="px-2 py-2">Unité</th>
               <th className="px-2 py-2 text-right">P.U.</th>
+              <th className="px-2 py-2 text-right" title="Prix d'achat unitaire : coût coté, plafond des demandes d'achat">P.A.</th>
               <th className="px-2 py-2" />
             </tr>
           </thead>
@@ -388,6 +444,9 @@ function LineEditor({
                 <td className="px-2 py-1.5">
                   <input type="number" min="0" step="1" value={line.unit_price} onChange={(e) => update(i, { unit_price: e.target.value })} className={`${inputClass} mono !py-1 text-right`} />
                 </td>
+                <td className="px-2 py-1.5">
+                  <input type="number" min="0" step="1" value={line.buy_price ?? ""} onChange={(e) => update(i, { buy_price: e.target.value })} className={`${inputClass} mono !py-1 text-right`} placeholder="—" />
+                </td>
                 <td className="px-2 py-1.5 text-right">
                   <button onClick={() => remove(i)} className="text-[12px] text-crit hover:underline">Retirer</button>
                 </td>
@@ -403,7 +462,7 @@ function LineEditor({
         <span className="ml-auto text-[13px]">Total <span className="mono font-bold">{fmt(total, currency)}</span></span>
       </div>
 
-      <p className="text-[12px] text-warn">La modification annule la validation en cours : la cotation devra être re-validée avant d&apos;être transmise.</p>
+      <p className="text-[12px] text-warn">{notice ?? "La modification annule la validation en cours : la cotation devra être re-validée avant d'être transmise."}</p>
 
       <div className="flex gap-2">
         <button onClick={onSave} disabled={saving || lines.length === 0} className={buttonPrimary}>

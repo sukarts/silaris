@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Silaris\Modules\OdooSync\Application\Service\ClientCredit;
+use Silaris\Modules\Pricing\Domain\Exception\QuoteAmendmentRefused;
 use Silaris\Modules\Pricing\Domain\Exception\QuoteNotApproved;
 use Silaris\Modules\Pricing\Domain\Service\CargoSpec;
 use Silaris\Modules\Pricing\Domain\Service\QuoteCalculator;
@@ -39,7 +40,7 @@ class QuoteController
         ]);
 
         return response()->json(
-            QuoteModel::with('party:id,name,code')
+            QuoteModel::with(['party:id,name,code', 'parent:id,number'])
                 ->when($validated['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
                 ->when($validated['party_id'] ?? null, fn ($q, $p) => $q->where('party_id', $p))
                 ->orderByDesc('created_at')
@@ -49,7 +50,11 @@ class QuoteController
 
     public function show(string $quoteId): JsonResponse
     {
-        return response()->json(QuoteModel::with(['lines', 'party:id,name,code'])->findOrFail($quoteId));
+        $quote = QuoteModel::with(['lines', 'party:id,name,code', 'parent:id,number', 'shipment:id,reference'])->findOrFail($quoteId);
+        // Dossier ouvert sur cette cotation (D16 : c'est lui qu'un avenant complète).
+        $quote->setAttribute('dossier_id', $quote->shipment_id ?? DB::table('shipments')->where('quote_id', $quote->id)->value('id'));
+
+        return response()->json($quote);
     }
 
     /** POST /v1/quotes/calculate — simulation sans persistance (moteur de cotation). */
@@ -85,18 +90,22 @@ class QuoteController
 
     public function store(Request $request): JsonResponse
     {
+        // Avenant (D16) : l'en-tête vient de la cotation d'origine, seules les lignes se saisissent.
+        $amendment = $request->filled('parent_quote_id');
+        $header = $amendment ? 'sometimes' : 'required';
         $data = $request->validate([
-            'company_id' => ['required', 'uuid', tenantExists('companies')],
-            'party_id' => ['required', 'uuid', tenantExists('parties')],
-            'owner_id' => ['required', 'uuid', tenantExists('users')],
-            'mode' => ['required', Rule::in(['sea_fcl', 'sea_lcl', 'air', 'road', 'multimodal'])],
-            'direction' => ['required', Rule::in(['import', 'export', 'transit'])],
-            'origin_locode' => ['required', 'size:5'],
-            'destination_locode' => ['required', 'size:5'],
-            'incoterm_code' => ['required', 'size:3', 'exists:incoterms,code'],
-            'currency_code' => ['required', 'size:3', 'exists:currencies,code'],
+            'parent_quote_id' => ['sometimes', 'nullable', 'uuid', tenantExists('quotes')],
+            'company_id' => [$header, 'uuid', tenantExists('companies')],
+            'party_id' => [$header, 'uuid', tenantExists('parties')],
+            'owner_id' => [$header, 'uuid', tenantExists('users')],
+            'mode' => [$header, Rule::in(['sea_fcl', 'sea_lcl', 'air', 'road', 'multimodal'])],
+            'direction' => [$header, Rule::in(['import', 'export', 'transit'])],
+            'origin_locode' => [$header, 'size:5'],
+            'destination_locode' => [$header, 'size:5'],
+            'incoterm_code' => [$header, 'size:3', 'exists:incoterms,code'],
+            'currency_code' => [$header, 'size:3', 'exists:currencies,code'],
             'cargo_summary' => ['sometimes', 'array'],
-            'valid_until' => ['required', 'date'],
+            'valid_until' => [$header, 'date'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.service_code' => ['required', 'string', 'max:32'],
             'lines.*.description' => ['required', 'string', 'max:255'],
@@ -111,6 +120,10 @@ class QuoteController
             'hs_code' => ['sometimes', 'nullable', 'string', 'max:12'],
             'customs_value' => ['sometimes', 'nullable', 'numeric', 'min:0'],
         ]);
+
+        if ($amendment) {
+            $data = [...$this->amendmentHeader((string) $data['parent_quote_id']), ...$data];
+        }
 
         $quote = DB::transaction(function () use ($data) {
             $sequence = DB::selectOne('SELECT next_sequence(?, ?) AS value', [$this->tenant->id(), 'quote:'.date('Y')])->value;
@@ -131,7 +144,40 @@ class QuoteController
             return $quote;
         });
 
-        return response()->json($quote->fresh(['lines']), 201);
+        return response()->json($quote->fresh(['lines', 'parent:id,number']), 201);
+    }
+
+    /**
+     * En-tête d'un avenant : celui de la cotation acceptée d'origine, rattaché à son dossier.
+     *
+     * @return array<string, mixed>
+     */
+    private function amendmentHeader(string $parentQuoteId): array
+    {
+        $parent = QuoteModel::findOrFail($parentQuoteId);
+        if ($parent->status !== 'accepted') {
+            throw QuoteAmendmentRefused::parentNotAccepted((string) $parent->number);
+        }
+        $shipmentId = DB::table('shipments')->where('quote_id', $parent->id)->value('id');
+        if ($shipmentId === null) {
+            throw QuoteAmendmentRefused::parentWithoutShipment((string) $parent->number);
+        }
+
+        return [
+            'parent_quote_id' => $parent->id,
+            'shipment_id' => (string) $shipmentId,
+            'company_id' => $parent->company_id,
+            'party_id' => $parent->party_id,
+            'owner_id' => Auth::id() ?? $parent->owner_id,
+            'mode' => $parent->mode,
+            'direction' => $parent->direction,
+            'origin_locode' => $parent->origin_locode,
+            'destination_locode' => $parent->destination_locode,
+            'incoterm_code' => $parent->incoterm_code,
+            'currency_code' => $parent->currency_code,
+            'cargo_summary' => $parent->cargo_summary ?? [],
+            'valid_until' => now()->addDays(30)->toDateString(),
+        ];
     }
 
     /**
@@ -226,6 +272,10 @@ class QuoteController
             'agent_id' => ['required_if:create_shipment,true', 'uuid', tenantExists('users')],
         ]);
 
+        // Un avenant (D16) complète le dossier de sa cotation d'origine, il n'en ouvre pas.
+        if (($data['create_shipment'] ?? false) && $quote->parent_quote_id !== null) {
+            throw QuoteAmendmentRefused::noShipmentFromAmendment();
+        }
         // D13 : un client bloqué par Odoo n'ouvre pas de dossier ; la cotation reste envoyée.
         if ($data['create_shipment'] ?? false) {
             app(ClientCredit::class)->assertOpenable($quote->party_id, ClientCredit::quoteAmount($quote->id));

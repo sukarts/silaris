@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
 use Silaris\Modules\Shared\Infrastructure\Persistence\BaseModel;
 use Silaris\Modules\Shared\Infrastructure\Persistence\Concerns\BelongsToTenant;
+use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
 
 class QuoteModel extends BaseModel
 {
@@ -34,5 +35,22 @@ class QuoteModel extends BaseModel
     public function lines(): HasMany
     {
         return $this->hasMany(QuoteLineModel::class, 'quote_id')->orderBy('position');
+    }
+
+    /** Cotation d'origine quand celle-ci est un avenant (D16). */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_quote_id');
+    }
+
+    public function amendments(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_quote_id');
+    }
+
+    /** Dossier complété par l'avenant. */
+    public function shipment(): BelongsTo
+    {
+        return $this->belongsTo(ShipmentModel::class, 'shipment_id');
     }
 }

@@ -13,5 +13,8 @@ Brouillon → **Envoyé** (PDF au client / visible sur son portail) → Accepté
 
 À l'acceptation, choisissez de **créer le dossier en un clic** : client, trajet, incoterm et lien vers le devis sont repris ; l'exploitation prend le relais.
 
+## Avenant (frais imprévus)
+Surestaries, détention, immobilisation camion… : ces débours refacturés ne se demandent jamais hors cotation. Sur la cotation acceptée du dossier, **Créer un avenant** : saisissez les seules lignes nouvelles, avec leur prix d'achat (colonne P.A., c'est lui qui plafonne les demandes d'achat). L'avenant est une cotation rattachée à la première (« avenant de Q-… ») et au dossier ; il suit le même circuit — validation interne, envoi, acceptation du client — et n'ouvre pas de nouveau dossier. Accepté, ses lignes s'ajoutent au budget des demandes d'achat de l'agent.
+
 ## Suivre
 Tableau de bord commercial : devis en cours, taux de conversion, opportunités (pipeline par étapes avec valeur estimée et probabilité). Vous voyez aussi les dossiers de vos clients (lecture) pour répondre sans déranger l'exploitation.

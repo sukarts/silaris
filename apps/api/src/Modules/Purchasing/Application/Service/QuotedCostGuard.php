@@ -25,8 +25,8 @@ final class QuotedCostGuard
      */
     public function budgetsFor(string $shipmentId): array
     {
-        $quoteId = DB::table('shipments')->where('id', $shipmentId)->value('quote_id');
-        if ($quoteId === null) {
+        $quoteIds = $this->quoteIds($shipmentId);
+        if ($quoteIds === []) {
             return [];
         }
 
@@ -37,10 +37,11 @@ final class QuotedCostGuard
             ->selectRaw('quote_line_id, sum(amount) as total')
             ->pluck('total', 'quote_line_id');
 
-        return DB::table('quote_lines')
-            ->where('quote_id', $quoteId)
-            ->orderBy('position')
-            ->get(['id', 'service_code', 'description', 'quantity', 'buy_price', 'currency_code'])
+        return DB::table('quote_lines as l')
+            ->join('quotes as q', 'q.id', '=', 'l.quote_id')
+            ->whereIn('l.quote_id', $quoteIds)
+            ->orderByRaw('q.parent_quote_id IS NOT NULL')->orderBy('q.created_at')->orderBy('l.position')
+            ->get(['l.id', 'l.service_code', 'l.description', 'l.quantity', 'l.buy_price', 'l.currency_code', 'q.number as quote_number', 'q.parent_quote_id'])
             ->map(function (object $line) use ($requested): array {
                 $quoted = $line->buy_price === null ? null : round((float) $line->quantity * (float) $line->buy_price, 2);
                 $used = round((float) ($requested[$line->id] ?? 0), 2);
@@ -50,6 +51,8 @@ final class QuotedCostGuard
                     'service_code' => $line->service_code,
                     'description' => $line->description,
                     'currency_code' => $line->currency_code,
+                    'quote_number' => $line->quote_number,
+                    'amendment' => $line->parent_quote_id !== null,
                     'quoted_cost' => $quoted,
                     'requested' => $used,
                     'remaining' => $quoted === null ? null : round($quoted - $used, 2),
@@ -66,13 +69,13 @@ final class QuotedCostGuard
      */
     public function assert(string $shipmentId, string $quoteLineId, float $amount, ?string $excludeRequestId = null): object
     {
-        if (DB::table('shipments')->where('id', $shipmentId)->whereNotNull('quote_id')->doesntExist()) {
+        $quoteIds = $this->quoteIds($shipmentId);
+        if ($quoteIds === []) {
             throw PurchaseRequestInvalid::noQuote();
         }
 
         $line = DB::table('quote_lines as l')
-            ->join('shipments as s', 's.quote_id', '=', 'l.quote_id')
-            ->where('s.id', $shipmentId)
+            ->whereIn('l.quote_id', $quoteIds)
             ->where('l.id', $quoteLineId)
             ->first(['l.id', 'l.description', 'l.quantity', 'l.buy_price', 'l.currency_code']);
         if ($line === null) {
@@ -94,5 +97,36 @@ final class QuotedCostGuard
         }
 
         return $line;
+    }
+
+    /**
+     * Cotation d'origine du dossier et ses avenants acceptés (D16).
+     *
+     * @return array{quote: object|null, amendments: list<object>}
+     */
+    public function quotesFor(string $shipmentId): array
+    {
+        $quoteId = DB::table('shipments')->where('id', $shipmentId)->value('quote_id');
+
+        return [
+            'quote' => $quoteId === null ? null : DB::table('quotes')->where('id', $quoteId)->first(['id', 'number', 'status']),
+            'amendments' => DB::table('quotes')->where('shipment_id', $shipmentId)->whereNotNull('parent_quote_id')
+                ->orderBy('created_at')->get(['id', 'number', 'status', 'total_amount'])->all(),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function quoteIds(string $shipmentId): array
+    {
+        $main = DB::table('shipments')->where('id', $shipmentId)->value('quote_id');
+        if ($main === null) {
+            return [];
+        }
+        $amendments = DB::table('quotes')->where('shipment_id', $shipmentId)->whereNotNull('parent_quote_id')
+            ->where('status', 'accepted')->orderBy('created_at')->pluck('id');
+
+        return [(string) $main, ...$amendments->map(fn ($id) => (string) $id)->all()];
     }
 }
