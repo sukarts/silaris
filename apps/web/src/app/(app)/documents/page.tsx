@@ -45,6 +45,7 @@ const TYPE_LABEL: Record<string, string> = {
   customs: "Douane",
   photo: "Photo",
   contract: "Contrat",
+  purchase_proof: "Justificatif d'achat",
   other: "Autre",
 };
 

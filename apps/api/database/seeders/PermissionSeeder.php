@@ -30,7 +30,7 @@ class PermissionSeeder extends Seeder
         'pod' => ['read', 'create'],
         'tracking' => ['read', 'refresh', 'manual_event'],
         'crm' => ['read', 'create', 'update', 'delete', 'export', 'convert'],
-        'expenses' => ['read', 'create', 'update', 'delete', 'validate'],
+        'purchase_requests' => ['read', 'create', 'update', 'delete', 'submit'],
         'complaints' => ['read', 'create', 'update', 'resolve'],
         'quotes' => ['read', 'create', 'update', 'delete', 'approve', 'send', 'accept'],
         'tariffs' => ['read', 'create', 'update', 'delete', 'import'],
@@ -59,7 +59,7 @@ class PermissionSeeder extends Seeder
             'consolidations.read', 'awb.read', 'road.read', 'pod.read', 'tracking.read',
             'crm.*', 'complaints.read', 'quotes.read', 'tariffs.read',
             'documents.read', 'documents.download', 'dashboard.*', 'audit.read', 'audit.export',
-            'users.read', 'odoo.read', 'expenses.*',
+            'users.read', 'odoo.read', 'purchase_requests.*',
             // Ouverture exceptionnelle d'un dossier sans accord client : le
             // directeur en répond, la trace le nomme.
             'shipments.create', 'derogations.open_shipment_without_quote',
@@ -76,14 +76,14 @@ class PermissionSeeder extends Seeder
             'bookings.*', 'containers.*', 'bl.*', 'consolidations.*', 'awb.*',
             'road.*', 'pod.*', 'tracking.*', 'crm.read', 'complaints.*',
             'quotes.read',
-            'expenses.read', 'expenses.create', 'expenses.update',
+            'purchase_requests.read', 'purchase_requests.create', 'purchase_requests.update', 'purchase_requests.delete', 'purchase_requests.submit',
             'documents.*', 'notifications.read', 'dashboard.*',
         ]],
         'ops_manager' => ['label' => 'Responsable transit / exploitation', 'perms' => [
             'packages.*',
             'shipments.*', 'bookings.*', 'containers.*', 'bl.*', 'consolidations.*', 'awb.*',
             'road.*', 'pod.*', 'tracking.*', 'crm.read', 'complaints.*', 'quotes.read',
-            'expenses.read', 'expenses.create', 'expenses.update', 'expenses.delete',
+            'purchase_requests.read', 'purchase_requests.create', 'purchase_requests.update', 'purchase_requests.delete', 'purchase_requests.submit',
             'documents.*', 'notifications.read', 'dashboard.*', 'users.read',
         ]],
         'transit_agent' => ['label' => 'Agent Transit', 'perms' => [
@@ -95,7 +95,7 @@ class PermissionSeeder extends Seeder
             'awb.read', 'awb.create', 'awb.update', 'road.read', 'road.create', 'road.update', 'pod.read',
             'tracking.*', 'crm.read', 'complaints.read', 'complaints.create',
             'quotes.read',
-            'expenses.read', 'expenses.create', 'expenses.update',
+            'purchase_requests.read', 'purchase_requests.create', 'purchase_requests.update', 'purchase_requests.delete', 'purchase_requests.submit',
             'documents.read', 'documents.create', 'documents.update', 'documents.download',
             'notifications.read', 'dashboard.read', 'dashboard.customize',
         ]],
@@ -118,14 +118,14 @@ class PermissionSeeder extends Seeder
             // ouvre une fiche client au besoin ; la modification d'un tiers
             // existant reste à l'admin, la direction et le responsable financier.
             'quotes.read', 'crm.read', 'crm.create', 'shipments.read',
-            // Il saisit et contrôle les factures fournisseurs des dossiers.
-            'expenses.read', 'expenses.create', 'expenses.update', 'expenses.validate',
+            // Il suit les demandes d'achat ; leur validation se fait dans Odoo (bon de commande).
+            'purchase_requests.read',
             'odoo.*', 'dashboard.read', 'documents.read', 'documents.download',
         ]],
         'finance_manager' => ['label' => 'Responsable financier', 'perms' => [
             'packages.force_delivery',
             'quotes.read', 'tariffs.read', 'crm.read', 'crm.create', 'crm.update',
-            'expenses.*',
+            'purchase_requests.*',
             'shipments.read', 'odoo.*', 'dashboard.*', 'audit.read',
             'documents.read', 'documents.download', 'notifications.read',
         ]],

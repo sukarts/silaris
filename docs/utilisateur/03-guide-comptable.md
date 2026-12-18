@@ -1,6 +1,6 @@
 # Guide Comptable
 
-> **Depuis le 18/12/2026, la facturation se tient dans Odoo** (factures, avoirs, règlements, recouvrement, FNE). Les écrans Facturation et Recouvrement, ainsi que les rapports de marge, ont été retirés de SILARIS. Ce guide est conservé pour l'historique ; seules les sections Cotations et Dépenses restent d'actualité.
+> **Depuis le 18/12/2026, la facturation se tient dans Odoo** (factures, avoirs, règlements, recouvrement, FNE). Les écrans Facturation et Recouvrement, ainsi que les rapports de marge, ont été retirés de SILARIS. Ce guide est conservé pour l'historique ; les demandes d'achat des agents se valident dans Odoo (bons de commande).
 
 Principe fondateur : **SILARIS ne fait pas de comptabilité**. Il produit les devis et se synchronise avec **Odoo**, seule source de vérité comptable et de facturation.
 

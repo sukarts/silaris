@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController
 {
-    private const TYPES = ['bl', 'hbl', 'mbl', 'awb', 'commercial_invoice', 'packing_list', 'certificate_origin', 'insurance', 'customs', 'photo', 'contract', 'other'];
+    private const TYPES = ['bl', 'hbl', 'mbl', 'awb', 'commercial_invoice', 'packing_list', 'certificate_origin', 'insurance', 'customs', 'photo', 'contract', 'purchase_proof', 'other'];
 
     private const MAX_SIZE_KB = 25 * 1024;
 
