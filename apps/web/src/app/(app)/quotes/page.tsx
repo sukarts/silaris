@@ -62,18 +62,15 @@ export default function QuotesPage() {
               <th className="px-3 py-2.5">Client</th>
               <th className="px-3 py-2.5">Trajet</th>
               <th className="px-3 py-2.5">Statut</th>
-              <th className="px-3 py-2.5 text-right">Marge est.</th>
+              <th className="px-3 py-2.5 text-right">Montant</th>
               <th className="px-3 py-2.5">Validité</th>
               <th className="px-3 py-2.5" />
             </tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={6} className="px-3 py-8 text-center text-ink-3">Chargement…</td></tr>}
-            {/* Le montant de vente ne figure pas dans la liste (D14) : il se lit sur la fiche. */}
+            {/* Pas de marge dans la liste (D14) : seul le montant de la cotation s'affiche. */}
             {data?.data.map((quote) => {
-              const margin = quote.total_buy_amount !== null
-                ? Number(quote.total_amount) - Number(quote.total_buy_amount)
-                : null;
               return (
                 <tr key={quote.id} className="border-b border-line last:border-0 hover:bg-sea/5">
                   <td className="mono px-3 py-2.5 font-semibold">
@@ -93,8 +90,8 @@ export default function QuotesPage() {
                       </span>
                     )}
                   </td>
-                  <td className={`mono px-3 py-2.5 text-right ${margin !== null && margin > 0 ? "text-ok" : "text-ink-3"}`}>
-                    {margin !== null ? `${margin.toLocaleString("fr-FR")} ${quote.currency_code}` : "—"}
+                  <td className="mono px-3 py-2.5 text-right">
+                    {Number(quote.total_amount).toLocaleString("fr-FR")} {quote.currency_code}
                   </td>
                   <td className="mono px-3 py-2.5 text-ink-2">{new Date(quote.valid_until).toLocaleDateString("fr-FR")}</td>
                   <td className="px-3 py-2.5">
