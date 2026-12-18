@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
@@ -16,6 +17,7 @@ use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\BookingModel;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\ContainerModel;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
+use Throwable;
 
 /**
  * Étape 29, lot 4 — remise à blanc d'un tenant avant la reprise Odoo.
@@ -77,15 +79,12 @@ final class TenantPurgeCommand extends Command
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($steps, $tenantId): void {
-            foreach (self::SEARCHABLE as $model) {
-                $model::query()->chunkById(500, function ($models): void {
-                    foreach ($models as $searchable) {
-                        $searchable->unsearchable();
-                    }
-                });
-            }
-            $this->deleteAll($steps);
+        // Chaque étape est journalisée : si le worker meurt en route, le journal dit où.
+        $slug = (string) $this->argument('tenant');
+        Log::info("Remise à blanc {$slug} : effacement démarré", ['tables' => count($counts)]);
+        DB::transaction(function () use ($steps, $slug): void {
+            $this->deleteAll($steps, $slug);
+            $tenantId = app(TenantContext::class)->id();
             // La liaison Odoo repart d'avant la reprise : interrupteurs coupés, date de mise en service oubliée.
             $connection = DB::table('odoo_connections')->where('tenant_id', $tenantId)->first(['id', 'entity_config']);
             if ($connection !== null) {
@@ -95,8 +94,23 @@ final class TenantPurgeCommand extends Command
                 $config['shipments_to_odoo'] = false;
                 DB::table('odoo_connections')->where('id', $connection->id)->update(['entity_config' => json_encode($config)]);
             }
+            Log::info("Remise à blanc {$slug} : liaison Odoo remise d'avant la reprise");
         });
+        Log::info("Remise à blanc {$slug} : base effacée, nettoyage de l'index et du stockage");
+        // Hors transaction : un index de recherche injoignable ne doit pas bloquer l'effacement.
+        try {
+            foreach (self::SEARCHABLE as $model) {
+                $model::query()->chunkById(500, function ($models): void {
+                    foreach ($models as $searchable) {
+                        $searchable->unsearchable();
+                    }
+                });
+            }
+        } catch (Throwable $e) {
+            $this->warn("Index de recherche non nettoyé ({$e->getMessage()}) : lancez search:reindex.");
+        }
         Storage::disk(config('filesystems.documents_disk', 'local'))->deleteDirectory("tenants/{$tenantId}/documents");
+        Log::info("Remise à blanc {$slug} : terminée");
 
         $this->newLine();
         $this->info('Données effacées. Relancez la reprise Odoo (simulation, puis écriture), puis activez les interrupteurs dans Paramètres › Odoo.');
@@ -179,14 +193,15 @@ final class TenantPurgeCommand extends Command
      *
      * @param  array<string, array{count: Closure(): int, delete: Closure(): int}>  $steps
      */
-    private function deleteAll(array $steps): void
+    private function deleteAll(array $steps, string $slug): void
     {
         $pending = $steps;
         while ($pending !== []) {
             $progress = false;
             foreach ($pending as $name => $step) {
                 try {
-                    DB::transaction(fn () => $step['delete']());
+                    $deleted = DB::transaction(fn (): int => $step['delete']());
+                    Log::info("Remise à blanc {$slug} : {$name} effacée", ['lignes' => $deleted]);
                     unset($pending[$name]);
                     $progress = true;
                 } catch (QueryException $e) {
