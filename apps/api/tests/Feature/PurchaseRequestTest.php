@@ -16,14 +16,6 @@ use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
-function uploadProof(array $ids, string $shipmentId, string $token): string
-{
-    return test()->withToken($token)->post('/api/v1/documents', [
-        'shipment_id' => $shipmentId, 'type' => 'purchase_proof', 'title' => 'Facture pro forma acconage',
-        'file' => UploadedFile::fake()->create('proforma.pdf', 10, 'application/pdf'),
-    ])->assertCreated()->json('document.id');
-}
-
 it('ouvre un brouillon sur une ligne cotée, exige une pièce PDF pour le soumettre, puis consomme le coût coté', function (): void {
     Storage::fake(config('filesystems.documents_disk', 'local'));
     $ids = seedCore();

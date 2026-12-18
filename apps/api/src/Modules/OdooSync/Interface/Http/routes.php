@@ -13,4 +13,6 @@ Route::prefix('odoo')->group(function (): void {
     Route::post('/webhook-token', [OdooController::class, 'webhookToken'])->can('odoo.configure');
     Route::get('/reprise', [OdooController::class, 'reprise'])->can('odoo.read');
     Route::post('/reprise', [OdooController::class, 'startReprise'])->can('odoo.configure');
+    Route::get('/purge', [OdooController::class, 'purge'])->can('odoo.configure');
+    Route::post('/purge', [OdooController::class, 'startPurge'])->can('odoo.configure');
 });

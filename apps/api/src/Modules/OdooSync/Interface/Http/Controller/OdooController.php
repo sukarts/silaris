@@ -9,7 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Silaris\Modules\OdooSync\Application\Job\PurgeTenant;
 use Silaris\Modules\OdooSync\Application\Job\RunOdooReprise;
 use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
 use Silaris\Modules\OdooSync\Application\Service\ShipmentsToOdoo;
@@ -130,6 +133,42 @@ class OdooController
         RunOdooReprise::dispatch($this->tenant->id(), (bool) $data['apply'], $data['agent_email'] ?? (string) $request->user()?->email, $data['branch_code'] ?? null);
 
         return response()->json(['reprise' => Cache::get($key)], 202);
+    }
+
+    /** GET /v1/odoo/purge — état de la remise à blanc et slug du tenant, à taper pour confirmer l'effacement. */
+    public function purge(): JsonResponse
+    {
+        return response()->json([
+            'purge' => Cache::get(PurgeTenant::key($this->tenant->id())),
+            'slug' => DB::table('tenants')->where('id', $this->tenant->id())->value('slug'),
+        ]);
+    }
+
+    /**
+     * POST /v1/odoo/purge — remise à blanc avant la reprise : efface les données saisies, garde la structure.
+     * Simulée sauf apply, qui exige le slug du tenant en confirmation. Tourne dans le worker ; l'écran suit son rapport.
+     */
+    public function startPurge(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'apply' => ['required', 'boolean'],
+            'confirm' => ['nullable', 'string', 'max:64'],
+        ]);
+        $slug = (string) DB::table('tenants')->where('id', $this->tenant->id())->value('slug');
+        if ($data['apply'] && ($data['confirm'] ?? null) !== $slug) {
+            throw ValidationException::withMessages(['confirm' => "Tapez l'identifiant du tenant pour confirmer l'effacement."]);
+        }
+        $key = PurgeTenant::key($this->tenant->id());
+        $current = Cache::get($key);
+        abort_if(is_array($current) && $current['status'] === 'running', 409, 'Une remise à blanc est déjà en cours.');
+
+        if ($data['apply']) {
+            Log::warning('Remise à blanc du tenant lancée', ['tenant' => $slug, 'by' => $request->user()?->email]);
+        }
+        Cache::put($key, ['status' => 'running', 'apply' => (bool) $data['apply'], 'started_at' => now()->toIso8601String()], now()->addMinutes(10));
+        PurgeTenant::dispatch($this->tenant->id(), (bool) $data['apply']);
+
+        return response()->json(['purge' => Cache::get($key)], 202);
     }
 
     /**

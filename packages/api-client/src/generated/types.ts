@@ -997,6 +997,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/odoo/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /v1/odoo/purge — état de la remise à blanc et slug du tenant, à taper pour confirmer l'effacement */
+        get: operations["odoo.purge"];
+        put?: never;
+        /**
+         * POST /v1/odoo/purge — remise à blanc avant la reprise : efface les données saisies, garde la structure.
+         *     Simulée sauf apply, qui exige le slug du tenant en confirmation. Tourne dans le worker ; l'écran suit son rapport
+         */
+        post: operations["odoo.startPurge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/webhooks/odoo/{token}": {
         parameters: {
             query?: never;
@@ -2882,7 +2903,31 @@ export interface components {
             archived_at: string | null;
         };
         /** PurchaseRequestModel */
-        PurchaseRequestModel: string[];
+        PurchaseRequestModel: {
+            id: string;
+            tenant_id: string;
+            company_id: string;
+            shipment_id: string;
+            supplier_id: string;
+            quote_line_id: string;
+            label: string;
+            amount: string;
+            currency_code: string;
+            note: string | null;
+            status: string;
+            odoo_id: number | null;
+            odoo_name: string | null;
+            refusal_reason: string | null;
+            created_by: string | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
         /** QuoteModel */
         QuoteModel: {
             id: string;
@@ -2921,6 +2966,8 @@ export interface components {
             hs_code: string | null;
             customs_value: string | null;
             customs_regime: string | null;
+            parent_quote_id: string | null;
+            shipment_id: string | null;
         };
         /** RoleModel */
         RoleModel: {
@@ -5375,6 +5422,76 @@ export interface operations {
                         /**
                          * @description Error overview.
                          * @example Une reprise est déjà en cours.
+                         */
+                        message: string;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "odoo.purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        purge: unknown;
+                        slug: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "odoo.startPurge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    apply: boolean;
+                    confirm?: string | null;
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        purge: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            /** @description An error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example Une remise à blanc est déjà en cours.
                          */
                         message: string;
                     };
