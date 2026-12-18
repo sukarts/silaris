@@ -17,10 +17,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class PartyCodeGenerator
 {
-    private const PREFIXES = ['client' => 'CLI', 'prospect' => 'PRO', 'supplier' => 'FOU'];
+    public const PREFIXES = ['client' => 'CLI', 'prospect' => 'PRO', 'supplier' => 'FOU'];
 
-    /** CLI-0001, PRO-0042, FOU-0007. */
-    public const PATTERN = '/^(CLI|PRO|FOU|TRS)-\d{4,}$/';
+    /** CLI-0001, PRO-0042, FOU-0007 ; CLI-065, FOU-097 pour un tiers venu d'Odoo (étape 29), qui garde ses trois chiffres. */
+    public const PATTERN = '/^(CLI|PRO|FOU|TRS)-\d{3,}$/';
 
     /** Préfixe par type et séquence sans trou, comme la numérotation des factures. */
     public static function next(string $tenantId, string $type): string

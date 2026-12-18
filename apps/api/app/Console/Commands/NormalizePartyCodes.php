@@ -34,6 +34,7 @@ class NormalizePartyCodes extends Command
         $parties = DB::connection($connection)
             ->table('parties')
             ->select(['id', 'tenant_id', 'type', 'code', 'name'])
+            ->whereNull('odoo_id') // le code d'un tiers tenu dans Odoo vient d'Odoo (étape 29)
             ->orderBy('created_at')
             ->get()
             ->reject(fn ($party) => PartyCodeGenerator::isConform((string) $party->code));

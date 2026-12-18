@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Silaris\Modules\OdooSync\Application\Service;
 
 use Illuminate\Support\Facades\DB;
+use Silaris\Modules\Crm\Application\Service\PartyCodeGenerator;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
 use Silaris\Modules\OdooSync\Application\Translator\ShipmentTranslator;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
@@ -15,7 +16,8 @@ use Throwable;
 /**
  * Étape 29, lot 2 — les tiers descendent d'Odoo (D2). Odoo tient le code, le nom, le NCC,
  * l'adresse, le rôle et l'archivage ; SILARIS garde le reste (contacts, portail, catégorie de
- * fournisseur, conditions). Une fiche Odoo « 097 NOM » devient le tiers de code 097, nom NOM.
+ * fournisseur, conditions). Une fiche Odoo « 097 NOM » devient le tiers de code CLI-097 (FOU-097
+ * pour un fournisseur pur), nom NOM.
  */
 final readonly class PullPartners
 {
@@ -94,16 +96,17 @@ final readonly class PullPartners
                     }
                     $row['code'] = $plan['code'];
                     $taken = $codes[$plan['code']] ?? null;
-                    $row['message'] = $plan['conflict'] ?? ($taken !== null && $taken !== $row['odoo_id']
-                        ? "Le code {$plan['code']} est aussi porté par la fiche Odoo n° {$taken}."
+                    $duplicate = $taken !== null && $taken['id'] !== $row['odoo_id'];
+                    $row['message'] = $plan['conflict'] ?? ($duplicate
+                        ? "Le code {$plan['code']} est aussi porté par la fiche Odoo n° {$taken['id']} « {$taken['name']} »."
                         : (str_starts_with($plan['code'], 'ODOO-') ? 'Sans code à 3 chiffres : code provisoire.' : null));
                     $row['action'] = match (true) {
-                        $plan['conflict'] !== null, $taken !== null && $taken !== $row['odoo_id'] => 'conflict',
+                        $plan['conflict'] !== null, $duplicate => 'conflict',
                         $plan['party'] === null => 'create',
                         $plan['party']->odoo_id === $row['odoo_id'] => 'update',
                         default => 'link',
                     };
-                    $codes[$plan['code']] ??= $row['odoo_id'];
+                    $codes[$plan['code']] ??= ['id' => $row['odoo_id'], 'name' => $row['odoo_name']];
                     if ($plan['party'] !== null) {
                         $parties[$plan['party']->id] = true;
                         $row['party_id'] = (string) $plan['party']->id;
@@ -228,16 +231,21 @@ final readonly class PullPartners
 
         $type = $isClient ? 'client' : ($isProspect ? 'prospect' : 'supplier');
         $fullName = trim((string) $partner['name']);
-        // Sans code (prospect, fiche hors nomenclature) : code provisoire, repris dès que la fiche
-        // Odoo porte ses trois chiffres, dans son champ ou en tête de son nom.
-        [$code, $name] = preg_match(self::CODE_PREFIX, $fullName, $m) === 1
-            ? [$m[1], trim($m[2])]
-            : ['ODOO-'.$partner['id'], $fullName];
-        if ($saha) {
-            $code = ($type === 'client' ? $sahaCode('saha_code_client') : null)
-                ?? ($type === 'supplier' ? $sahaCode('saha_code_fournisseur') : null)
-                ?? 'ODOO-'.$partner['id'];
-        }
+        [$prefix, $name] = preg_match(self::CODE_PREFIX, $fullName, $m) === 1 ? [$m[1], trim($m[2])] : [null, $fullName];
+        // Numéro dans la série du rôle : champ saha_partner, sinon tête du nom (production sans le
+        // module, fiches archivées que le module ne renomme pas). Les séries clients et fournisseurs
+        // se recoupent dans Odoo (client 016 ≠ fournisseur 016) : SILARIS les sépare par son préfixe
+        // (CLI-016, FOU-016) ; Odoo peut aussi porter ce préfixe lui-même, il est alors pris tel quel.
+        // Sans numéro (prospect, fiche hors nomenclature) : code provisoire, repris dès que la fiche
+        // Odoo porte ses trois chiffres.
+        $digits = ($type === 'client' ? $sahaCode('saha_code_client') : null)
+            ?? ($type === 'supplier' ? $sahaCode('saha_code_fournisseur') : null)
+            ?? $prefix;
+        $code = match (true) {
+            $digits === null => 'ODOO-'.$partner['id'],
+            preg_match('/^(CLI|PRO|FOU)-/', $digits) === 1 => $digits,
+            default => PartyCodeGenerator::PREFIXES[$type].'-'.$digits,
+        };
 
         // Fiche déjà reliée, sinon tiers SILARIS non relié de même code, puis de même nom (tiers
         // saisis dans SILARIS avant la liaison, sous un code CLI-… ou fournisseur).
