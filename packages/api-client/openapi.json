@@ -4528,6 +4528,9 @@
                                         "shipments_to_odoo": {
                                             "type": "boolean"
                                         },
+                                        "purchases_to_odoo": {
+                                            "type": "boolean"
+                                        },
                                         "webhook_configured": {
                                             "type": "boolean"
                                         },
@@ -4554,6 +4557,7 @@
                                         "connection",
                                         "partners_from_odoo",
                                         "shipments_to_odoo",
+                                        "purchases_to_odoo",
                                         "webhook_configured",
                                         "health",
                                         "dead_letters",
@@ -4737,6 +4741,62 @@
                                     },
                                     "required": [
                                         "shipments_to_odoo"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/odoo/purchases": {
+            "put": {
+                "operationId": "odoo.purchases",
+                "summary": "PUT /v1/odoo/purchases \u2014 D4/D14 : les demandes d'achat soumises deviennent des bons de commande Odoo",
+                "tags": [
+                    "Odoo"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "enabled": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "enabled"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "purchases_to_odoo": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "purchases_to_odoo"
                                     ]
                                 }
                             }
@@ -8657,7 +8717,7 @@
         "/v1/purchase-requests/{purchaseRequestId}/submit": {
             "post": {
                 "operationId": "purchaseRequest.submit",
-                "summary": "POST /v1/purchase-requests/{id}/submit \u2014 la demande part vers Odoo : au moins une pi\u00e8ce, un\nfournisseur connu d'Odoo quand la liaison est active, et le co\u00fbt cot\u00e9 toujours respect\u00e9",
+                "summary": "POST /v1/purchase-requests/{id}/submit \u2014 la demande part vers Odoo : au moins une pi\u00e8ce, un\nfournisseur connu d'Odoo quand la liaison est active, un dossier d\u00e9j\u00e0 reli\u00e9 \u00e0 son compte\nanalytique quand les demandes partent dans Odoo, et le co\u00fbt cot\u00e9 toujours respect\u00e9",
                 "tags": [
                     "PurchaseRequest"
                 ],

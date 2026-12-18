@@ -15,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 use Silaris\Modules\OdooSync\Application\Job\PurgeTenant;
 use Silaris\Modules\OdooSync\Application\Job\RunOdooReprise;
 use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
+use Silaris\Modules\OdooSync\Application\Service\PurchasesToOdoo;
 use Silaris\Modules\OdooSync\Application\Service\ShipmentsToOdoo;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
@@ -34,6 +35,7 @@ class OdooController
             'connection' => $connection,
             'partners_from_odoo' => PartnersFromOdoo::enabled($this->tenant->id()),
             'shipments_to_odoo' => ShipmentsToOdoo::enabled($this->tenant->id()),
+            'purchases_to_odoo' => PurchasesToOdoo::enabled($this->tenant->id()),
             'webhook_configured' => DB::table('odoo_connections')->where('tenant_id', $this->tenant->id())->whereNotNull('webhook_token_hash')->exists(),
             'health' => DB::table('v_odoo_sync_health')->where('tenant_id', $this->tenant->id())->get(),
             'dead_letters' => DB::table('odoo_sync_logs')
@@ -105,6 +107,15 @@ class OdooController
         $this->mergeConfig(['shipments_to_odoo' => $enabled], $enabled ? ['shipments_to_odoo_since' => now()->toIso8601String()] : []);
 
         return response()->json(['shipments_to_odoo' => $enabled]);
+    }
+
+    /** PUT /v1/odoo/purchases — D4/D14 : les demandes d'achat soumises deviennent des bons de commande Odoo. */
+    public function purchases(Request $request): JsonResponse
+    {
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $this->mergeConfig(['purchases_to_odoo' => $enabled]);
+
+        return response()->json(['purchases_to_odoo' => $enabled]);
     }
 
     /** GET /v1/odoo/reprise — dernier rapport de reprise (lot 4), en cours ou terminé. */

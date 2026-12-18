@@ -8,10 +8,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Silaris\Modules\OdooSync\Application\Job\PullPartnerFromOdoo;
+use Silaris\Modules\OdooSync\Application\Job\PullPurchaseOrderFromOdoo;
 use Silaris\Modules\OdooSync\Application\Service\PartnersFromOdoo;
+use Silaris\Modules\OdooSync\Application\Service\PurchasesToOdoo;
 
 /**
- * POST /v1/webhooks/odoo/{token} — automatisation « webhook » d'Odoo sur res.partner.
+ * POST /v1/webhooks/odoo/{token} — automatisations « webhook » d'Odoo sur res.partner et purchase.order.
  * Odoo ne sait pas poser d'en-tête : le secret est dans l'adresse, comparé par empreinte. Le tenant
  * vient du jeton, jamais du corps ; du corps on ne retient que l'identifiant, la fiche est relue.
  */
@@ -25,11 +27,14 @@ class OdooWebhookController
         }
 
         $odooId = filter_var($request->json('_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($request->json('_model') !== 'res.partner' || $odooId === false || ! PartnersFromOdoo::enabled($tenantId)) {
+        $model = $request->json('_model');
+        if ($odooId !== false && $model === 'res.partner' && PartnersFromOdoo::enabled($tenantId)) {
+            PullPartnerFromOdoo::dispatch($tenantId, $odooId);
+        } elseif ($odooId !== false && $model === 'purchase.order' && PurchasesToOdoo::enabled($tenantId)) {
+            PullPurchaseOrderFromOdoo::dispatch($tenantId, $odooId);
+        } else {
             return response()->json(['status' => 'ignored'], 202);
         }
-
-        PullPartnerFromOdoo::dispatch($tenantId, $odooId);
 
         return response()->json(['status' => 'queued'], 202);
     }

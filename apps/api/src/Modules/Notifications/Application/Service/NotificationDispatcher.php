@@ -27,8 +27,27 @@ final class NotificationDispatcher
         'delay' => ['Retard détecté — dossier {{reference}}', "Un retard d'environ {{delay_hours}} h a été détecté sur votre expédition {{reference}}.\nNouvelle ETA estimée : {{eta}}."],
         'delivery' => ['Livraison — dossier {{reference}}', 'Votre expédition {{reference}} est en cours de livraison.'],
         'demurrage_warning' => ['Surestaries — dossier {{reference}}', "La franchise de surestaries du conteneur {{container_number}} (dossier {{reference}}) expire le {{free_time_ends_at}}.\nPassé cette date, la compagnie facture l'immobilisation au terminal, par jour entamé — sortez le conteneur du port avant."],
+        'purchase_approved' => ['Demande d\'achat validée — dossier {{reference}}', 'Votre demande « {{label}} » ({{amount}}, fournisseur {{supplier}}) sur le dossier {{reference}} est validée dans Odoo : bon de commande {{odoo_name}}.'],
+        'purchase_refused' => ['Demande d\'achat refusée — dossier {{reference}}', "Votre demande « {{label}} » ({{amount}}, fournisseur {{supplier}}) sur le dossier {{reference}} a été refusée dans Odoo.\nMotif : {{reason}}"],
         'detention_warning' => ['Détention — dossier {{reference}}', "La franchise de détention du conteneur {{container_number}} (dossier {{reference}}) expire le {{free_time_ends_at}}.\nPassé cette date, la compagnie facture la rétention du conteneur, par jour entamé — restituez-le à vide avant."],
     ];
+
+    /**
+     * Utilisateur interne (agent) : e-mail à son adresse, notification rattachée à son compte. Pas de
+     * préférence : une décision sur sa demande d'achat se transmet toujours.
+     *
+     * @param  array<string, string|int|float|null>  $variables
+     * @return string|null id de la notification créée, null sans destinataire actif
+     */
+    public function dispatchToUser(string $tenantId, string $eventType, ?string $shipmentId, string $userId, array $variables): ?string
+    {
+        $user = DB::table('users')->where('tenant_id', $tenantId)->where('id', $userId)->where('is_active', true)->first(['email']);
+        if ($user === null) {
+            return null;
+        }
+
+        return $this->record($tenantId, $eventType, $shipmentId, null, $variables, (string) $user->email, status: 'queued', send: true, userId: $userId);
+    }
 
     /**
      * @param  array<string, string|int|float|null>  $variables
@@ -81,6 +100,7 @@ final class NotificationDispatcher
         string $email,
         string $status,
         bool $send = false,
+        ?string $userId = null,
     ): string {
         [$subject, $body] = $this->render($tenantId, $eventType, $variables);
         $now = now();
@@ -89,7 +109,7 @@ final class NotificationDispatcher
         DB::table('notifications')->insert([
             'id' => $notificationId, 'tenant_id' => $tenantId,
             'event_type' => $eventType, 'shipment_id' => $shipmentId,
-            'portal_account_id' => $portalAccountId,
+            'portal_account_id' => $portalAccountId, 'user_id' => $userId,
             'title' => $subject, 'body' => $body,
             'payload' => json_encode($variables),
             'created_at' => $now, 'updated_at' => $now,
