@@ -3594,360 +3594,6 @@
                 }
             }
         },
-        "/v1/expenses": {
-            "get": {
-                "operationId": "expense.all",
-                "summary": "GET /v1/expenses \u2014 toutes les d\u00e9penses, tous dossiers, filtrables",
-                "tags": [
-                    "Expense"
-                ],
-                "parameters": [
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "recorded",
-                                "validated",
-                                "paid",
-                                "cancelled"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "shipment_id",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "search",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 100
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/ExpenseModel"
-                                            }
-                                        },
-                                        "path": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ],
-                                            "description": "Base path for paginator generated URLs."
-                                        },
-                                        "per_page": {
-                                            "type": "integer",
-                                            "description": "Number of items shown per page.",
-                                            "minimum": 0
-                                        },
-                                        "next_cursor": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ],
-                                            "description": "The \"cursor\" that points to the next set of items."
-                                        },
-                                        "next_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ],
-                                            "format": "uri"
-                                        },
-                                        "prev_cursor": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ],
-                                            "description": "The \"cursor\" that points to the previous set of items."
-                                        },
-                                        "prev_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ],
-                                            "format": "uri"
-                                        }
-                                    },
-                                    "required": [
-                                        "data",
-                                        "path",
-                                        "per_page",
-                                        "next_cursor",
-                                        "next_page_url",
-                                        "prev_cursor",
-                                        "prev_page_url"
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/ValidationException"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AuthenticationException"
-                    }
-                }
-            }
-        },
-        "/v1/shipments/{shipmentId}/expenses": {
-            "get": {
-                "operationId": "expense.index",
-                "summary": "GET /v1/shipments/{id}/expenses \u2014 d\u00e9penses du dossier",
-                "tags": [
-                    "Expense"
-                ],
-                "parameters": [
-                    {
-                        "name": "shipmentId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/ExpenseModel"
-                                            }
-                                        }
-                                    },
-                                    "required": [
-                                        "data"
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AuthenticationException"
-                    }
-                }
-            },
-            "post": {
-                "operationId": "expense.store",
-                "summary": "POST /v1/shipments/{id}/expenses \u2014 une d\u00e9pense, ou plusieurs d'un coup\n(tableau `lines`, fa\u00e7on lignes de facture). Le lot est atomique",
-                "tags": [
-                    "Expense"
-                ],
-                "parameters": [
-                    {
-                        "name": "shipmentId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "anyOf": [
-                                                {
-                                                    "$ref": "#/components/schemas/ExpenseModel"
-                                                },
-                                                {
-                                                    "type": "null"
-                                                }
-                                            ]
-                                        },
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "data": {
-                                                    "type": "array",
-                                                    "items": {}
-                                                }
-                                            },
-                                            "required": [
-                                                "data"
-                                            ]
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/ValidationException"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AuthenticationException"
-                    }
-                }
-            }
-        },
-        "/v1/expenses/{expenseId}": {
-            "patch": {
-                "operationId": "expense.update",
-                "summary": "PATCH /v1/expenses/{id} \u2014 tant qu'elle n'est pas valid\u00e9e. Au-del\u00e0, elle\nest engag\u00e9e : seule la validation (expenses.validate) en change l'\u00e9tat",
-                "tags": [
-                    "Expense"
-                ],
-                "parameters": [
-                    {
-                        "name": "expenseId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AuthenticationException"
-                    }
-                }
-            },
-            "delete": {
-                "operationId": "expense.destroy",
-                "summary": "DELETE /v1/expenses/{id} \u2014 m\u00eame r\u00e8gle que la modification",
-                "tags": [
-                    "Expense"
-                ],
-                "parameters": [
-                    {
-                        "name": "expenseId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No content"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AuthenticationException"
-                    }
-                }
-            }
-        },
-        "/v1/expenses/{expenseId}/validate": {
-            "post": {
-                "operationId": "expense.validateExpense",
-                "summary": "POST /v1/expenses/{id}/validate \u2014 contr\u00f4le d'une d\u00e9pense avant qu'elle soit engag\u00e9e",
-                "tags": [
-                    "Expense"
-                ],
-                "parameters": [
-                    {
-                        "name": "expenseId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "status": {
-                                        "type": "string",
-                                        "enum": [
-                                            "validated",
-                                            "paid"
-                                        ]
-                                    }
-                                },
-                                "required": [
-                                    "status"
-                                ]
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/ValidationException"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AuthorizationException"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AuthenticationException"
-                    }
-                }
-            }
-        },
         "/v1/fleet/trucks": {
             "get": {
                 "operationId": "fleet.trucks",
@@ -8426,6 +8072,490 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/v1/purchase-requests": {
+            "get": {
+                "operationId": "purchaseRequest.all",
+                "summary": "GET /v1/purchase-requests \u2014 toutes les demandes, tous dossiers, filtrables",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "draft",
+                                "submitted",
+                                "in_approval",
+                                "approved",
+                                "refused"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "shipment_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PurchaseRequestModel"
+                                            }
+                                        },
+                                        "path": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "description": "Base path for paginator generated URLs."
+                                        },
+                                        "per_page": {
+                                            "type": "integer",
+                                            "description": "Number of items shown per page.",
+                                            "minimum": 0
+                                        },
+                                        "next_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "description": "The \"cursor\" that points to the next set of items."
+                                        },
+                                        "next_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "uri"
+                                        },
+                                        "prev_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "description": "The \"cursor\" that points to the previous set of items."
+                                        },
+                                        "prev_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "uri"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "path",
+                                        "per_page",
+                                        "next_cursor",
+                                        "next_page_url",
+                                        "prev_cursor",
+                                        "prev_page_url"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/shipments/{shipmentId}/purchase-requests": {
+            "get": {
+                "operationId": "purchaseRequest.index",
+                "summary": "GET /v1/shipments/{id}/purchase-requests \u2014 demandes du dossier et reste disponible par ligne cot\u00e9e",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "shipmentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PurchaseRequestModel"
+                                            }
+                                        },
+                                        "quote_lines": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "service_code": {
+                                                        "type": "string"
+                                                    },
+                                                    "description": {
+                                                        "type": "string"
+                                                    },
+                                                    "currency_code": {
+                                                        "type": "string"
+                                                    },
+                                                    "quoted_cost": {
+                                                        "type": [
+                                                            "number",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "requested": {
+                                                        "type": "number"
+                                                    },
+                                                    "remaining": {
+                                                        "type": [
+                                                            "number",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "service_code",
+                                                    "description",
+                                                    "currency_code",
+                                                    "quoted_cost",
+                                                    "requested",
+                                                    "remaining"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "quote_lines"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "purchaseRequest.store",
+                "summary": "POST /v1/shipments/{id}/purchase-requests \u2014 un brouillon, d\u00e9j\u00e0 contr\u00f4l\u00e9 par le garde-fou",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "shipmentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PurchaseRequestModel"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/purchase-requests/{purchaseRequestId}": {
+            "patch": {
+                "operationId": "purchaseRequest.update",
+                "summary": "PATCH /v1/purchase-requests/{id} \u2014 brouillon seulement",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "purchaseRequestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PurchaseRequestModel"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "purchaseRequest.destroy",
+                "summary": "DELETE /v1/purchase-requests/{id} \u2014 brouillon seulement",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "purchaseRequestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/purchase-requests/{purchaseRequestId}/proofs": {
+            "post": {
+                "operationId": "purchaseRequest.attachProof",
+                "summary": "POST /v1/purchase-requests/{id}/proofs \u2014 rattache un document PDF du dossier (d\u00e9j\u00e0 d\u00e9pos\u00e9 via /documents)",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "purchaseRequestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "document_id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": [
+                                    "document_id"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PurchaseRequestModel"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/purchase-requests/{purchaseRequestId}/proofs/{documentId}": {
+            "delete": {
+                "operationId": "purchaseRequest.detachProof",
+                "summary": "DELETE /v1/purchase-requests/{id}/proofs/{documentId} \u2014 le document reste dans le dossier",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "purchaseRequestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "documentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PurchaseRequestModel"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/purchase-requests/{purchaseRequestId}/submit": {
+            "post": {
+                "operationId": "purchaseRequest.submit",
+                "summary": "POST /v1/purchase-requests/{id}/submit \u2014 la demande part vers Odoo : au moins une pi\u00e8ce, un\nfournisseur connu d'Odoo quand la liaison est active, et le co\u00fbt cot\u00e9 toujours respect\u00e9",
+                "tags": [
+                    "PurchaseRequest"
+                ],
+                "parameters": [
+                    {
+                        "name": "purchaseRequestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PurchaseRequestModel"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
                     }
                 }
             }
@@ -13528,128 +13658,6 @@
                 ],
                 "title": "DriverModel"
             },
-            "ExpenseModel": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string"
-                    },
-                    "tenant_id": {
-                        "type": "string"
-                    },
-                    "company_id": {
-                        "type": "string"
-                    },
-                    "shipment_id": {
-                        "type": "string"
-                    },
-                    "supplier_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "service_code": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "label": {
-                        "type": "string"
-                    },
-                    "amount": {
-                        "type": "string"
-                    },
-                    "currency_code": {
-                        "type": "string"
-                    },
-                    "supplier_invoice_number": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "invoice_date": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "date-time"
-                    },
-                    "due_date": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "date-time"
-                    },
-                    "status": {
-                        "type": "string"
-                    },
-                    "note": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "recorded_by": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "validated_by": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "validated_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "date-time"
-                    },
-                    "created_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "date-time"
-                    },
-                    "updated_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "date-time"
-                    }
-                },
-                "required": [
-                    "id",
-                    "tenant_id",
-                    "company_id",
-                    "shipment_id",
-                    "supplier_id",
-                    "service_code",
-                    "label",
-                    "amount",
-                    "currency_code",
-                    "supplier_invoice_number",
-                    "invoice_date",
-                    "due_date",
-                    "status",
-                    "note",
-                    "recorded_by",
-                    "validated_by",
-                    "validated_at",
-                    "created_at",
-                    "updated_at"
-                ],
-                "title": "ExpenseModel"
-            },
             "LengthAwarePaginator": {
                 "type": "object",
                 "properties": {
@@ -14327,6 +14335,16 @@
                     "archived_at"
                 ],
                 "title": "PartyModel"
+            },
+            "PurchaseRequestModel": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                },
+                "minItems": 0,
+                "maxItems": 0,
+                "additionalItems": false,
+                "title": "PurchaseRequestModel"
             },
             "QuoteModel": {
                 "type": "object",

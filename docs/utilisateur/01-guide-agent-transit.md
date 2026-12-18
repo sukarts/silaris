@@ -31,5 +31,8 @@ Fiche dossier → Conteneurs : n° (contrôlé automatiquement — un numéro in
 ## Livraison routière
 Missions (Routier) : véhicule + chauffeur + fenêtre horaire. Le chauffeur clôture avec la **preuve de livraison** (nom du réceptionnaire, signature, photos, position) — le dossier passe alors livrable en clôture.
 
+## Demandes d'achat (débours)
+Depuis le 18/12/2026, un débours à engager (acconage, transport, douane…) se demande depuis le dossier, bloc « Demandes d'achat », ou depuis « Commercial → Demandes d'achat » : ligne cotée visée, fournisseur, libellé, montant HT, **pièces PDF obligatoires** (pro forma, facture, devis fournisseur). Le montant ne peut pas dépasser le **reste disponible** de la ligne cotée (coût coté de la cotation acceptée, moins les demandes déjà soumises) ; si le frais dépasse la cotation, un avenant de cotation s'impose, jamais une demande hors cotation. Un brouillon se modifie et se supprime ; une fois **soumise**, la demande part dans Odoo : le responsable financier la confirme, la gérante l'approuve. Vous voyez son état sur la demande (soumise, en approbation, validée avec le n° de bon de commande, ou refusée avec le motif).
+
 ## Clôturer
 Bouton de clôture actif seulement si les conditions sont réunies (livraison confirmée, facture émise…). Un dossier clôturé est en lecture seule ; la réouverture est un droit séparé.

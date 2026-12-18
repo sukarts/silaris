@@ -716,82 +716,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/expenses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /v1/expenses — toutes les dépenses, tous dossiers, filtrables */
-        get: operations["expense.all"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/shipments/{shipmentId}/expenses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GET /v1/shipments/{id}/expenses — dépenses du dossier */
-        get: operations["expense.index"];
-        put?: never;
-        /**
-         * POST /v1/shipments/{id}/expenses — une dépense, ou plusieurs d'un coup
-         *     (tableau `lines`, façon lignes de facture). Le lot est atomique
-         */
-        post: operations["expense.store"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/expenses/{expenseId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** DELETE /v1/expenses/{id} — même règle que la modification */
-        delete: operations["expense.destroy"];
-        options?: never;
-        head?: never;
-        /**
-         * PATCH /v1/expenses/{id} — tant qu'elle n'est pas validée. Au-delà, elle
-         *     est engagée : seule la validation (expenses.validate) en change l'état
-         */
-        patch: operations["expense.update"];
-        trace?: never;
-    };
-    "/v1/expenses/{expenseId}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** POST /v1/expenses/{id}/validate — contrôle d'une dépense avant qu'elle soit engagée */
-        post: operations["expense.validateExpense"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/fleet/trucks": {
         parameters: {
             query?: never;
@@ -1730,6 +1654,113 @@ export interface paths {
         get: operations["publicTracking.show"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /v1/purchase-requests — toutes les demandes, tous dossiers, filtrables */
+        get: operations["purchaseRequest.all"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shipments/{shipmentId}/purchase-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /v1/shipments/{id}/purchase-requests — demandes du dossier et reste disponible par ligne cotée */
+        get: operations["purchaseRequest.index"];
+        put?: never;
+        /** POST /v1/shipments/{id}/purchase-requests — un brouillon, déjà contrôlé par le garde-fou */
+        post: operations["purchaseRequest.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-requests/{purchaseRequestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** DELETE /v1/purchase-requests/{id} — brouillon seulement */
+        delete: operations["purchaseRequest.destroy"];
+        options?: never;
+        head?: never;
+        /** PATCH /v1/purchase-requests/{id} — brouillon seulement */
+        patch: operations["purchaseRequest.update"];
+        trace?: never;
+    };
+    "/v1/purchase-requests/{purchaseRequestId}/proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /v1/purchase-requests/{id}/proofs — rattache un document PDF du dossier (déjà déposé via /documents) */
+        post: operations["purchaseRequest.attachProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-requests/{purchaseRequestId}/proofs/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** DELETE /v1/purchase-requests/{id}/proofs/{documentId} — le document reste dans le dossier */
+        delete: operations["purchaseRequest.detachProof"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-requests/{purchaseRequestId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * POST /v1/purchase-requests/{id}/submit — la demande part vers Odoo : au moins une pièce, un
+         *     fournisseur connu d'Odoo quand la liaison est active, et le coût coté toujours respecté
+         */
+        post: operations["purchaseRequest.submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2705,33 +2736,6 @@ export interface components {
             updated_at: string | null;
             carrier_party_id: string | null;
         };
-        /** ExpenseModel */
-        ExpenseModel: {
-            id: string;
-            tenant_id: string;
-            company_id: string;
-            shipment_id: string;
-            supplier_id: string | null;
-            service_code: string | null;
-            label: string;
-            amount: string;
-            currency_code: string;
-            supplier_invoice_number: string | null;
-            /** Format: date-time */
-            invoice_date: string | null;
-            /** Format: date-time */
-            due_date: string | null;
-            status: string;
-            note: string | null;
-            recorded_by: string | null;
-            validated_by: string | null;
-            /** Format: date-time */
-            validated_at: string | null;
-            /** Format: date-time */
-            created_at: string | null;
-            /** Format: date-time */
-            updated_at: string | null;
-        };
         /** LengthAwarePaginator */
         LengthAwarePaginator: {
             current_page: number;
@@ -2877,6 +2881,8 @@ export interface components {
             also_supplier: string;
             archived_at: string | null;
         };
+        /** PurchaseRequestModel */
+        PurchaseRequestModel: string[];
         /** QuoteModel */
         QuoteModel: {
             id: string;
@@ -4712,173 +4718,6 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "expense.all": {
-        parameters: {
-            query?: {
-                status?: "recorded" | "validated" | "paid" | "cancelled";
-                shipment_id?: string;
-                search?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["ExpenseModel"][];
-                        /** @description Base path for paginator generated URLs. */
-                        path: string | null;
-                        /** @description Number of items shown per page. */
-                        per_page: number;
-                        /** @description The "cursor" that points to the next set of items. */
-                        next_cursor: string | null;
-                        /** Format: uri */
-                        next_page_url: string | null;
-                        /** @description The "cursor" that points to the previous set of items. */
-                        prev_cursor: string | null;
-                        /** Format: uri */
-                        prev_page_url: string | null;
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "expense.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                shipmentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["ExpenseModel"][];
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "expense.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                shipmentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": (components["schemas"]["ExpenseModel"] | null) | {
-                        data: unknown[];
-                    };
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
-        };
-    };
-    "expense.destroy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                expenseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "expense.update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                expenseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-        };
-    };
-    "expense.validateExpense": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                expenseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    status: "validated" | "paid";
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            401: components["responses"]["AuthenticationException"];
-            403: components["responses"]["AuthorizationException"];
-            422: components["responses"]["ValidationException"];
         };
     };
     "fleet.trucks": {
@@ -7013,6 +6852,227 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    "purchaseRequest.all": {
+        parameters: {
+            query?: {
+                status?: "draft" | "submitted" | "in_approval" | "approved" | "refused";
+                shipment_id?: string;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PurchaseRequestModel"][];
+                        /** @description Base path for paginator generated URLs. */
+                        path: string | null;
+                        /** @description Number of items shown per page. */
+                        per_page: number;
+                        /** @description The "cursor" that points to the next set of items. */
+                        next_cursor: string | null;
+                        /** Format: uri */
+                        next_page_url: string | null;
+                        /** @description The "cursor" that points to the previous set of items. */
+                        prev_cursor: string | null;
+                        /** Format: uri */
+                        prev_page_url: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "purchaseRequest.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PurchaseRequestModel"][];
+                        quote_lines: {
+                            id: string;
+                            service_code: string;
+                            description: string;
+                            currency_code: string;
+                            quoted_cost: number | null;
+                            requested: number;
+                            remaining: number | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "purchaseRequest.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequestModel"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "purchaseRequest.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchaseRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "purchaseRequest.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchaseRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequestModel"] | null;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "purchaseRequest.attachProof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchaseRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    document_id: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequestModel"] | null;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "purchaseRequest.detachProof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchaseRequestId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequestModel"] | null;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+        };
+    };
+    "purchaseRequest.submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchaseRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequestModel"] | null;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
         };
     };
     "quote.index": {

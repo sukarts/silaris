@@ -28,7 +28,7 @@ const NAV = [
     items: [
       { href: "/crm", label: "CRM", perm: "crm.read" },
       { href: "/quotes", label: "Cotations", perm: "quotes.read" },
-      { href: "/expenses", label: "Dépenses", perm: "expenses.read" },
+      { href: "/purchase-requests", label: "Demandes d'achat", perm: "purchase_requests.read" },
     ],
   },
   {
