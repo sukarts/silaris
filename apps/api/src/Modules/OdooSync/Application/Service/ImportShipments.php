@@ -62,8 +62,11 @@ final readonly class ImportShipments
         $closedOn = $this->lastInvoices($client, array_column(array_filter($accounts, $this->isClosed(...)), 'id'));
 
         $rows = [];
+        $seen = []; // référence → premier compte Odoo qui la porte : SILARIS n'en admet qu'un par agence
         foreach ($accounts as $account) {
             $reference = trim((string) $account['name']);
+            $twin = $seen[$reference] ?? null;
+            $seen[$reference] ??= $account;
             $partnerId = $account['partner_id'][0] ?? null;
             $mode = $modes[$account['plan_id'][0] ?? 0] ?? null;
             $row = [
@@ -79,6 +82,7 @@ final readonly class ImportShipments
             [$row['action'], $row['message']] = match (true) {
                 $mapped->has($account['id']) => ['already', null],
                 $existing->has($reference) => ['link', 'Dossier SILARIS de même référence : relié, non modifié.'],
+                $twin !== null => ['conflict', sprintf('Référence aussi portée par le compte Odoo n° %d (client « %s ») : renommez l\'un des deux dans Odoo.', $twin['id'], $twin['partner_id'][1] ?? 'aucun')],
                 $partnerId === null => ['skipped', 'Dossier sans client dans Odoo.'],
                 ! $parties->has($partnerId) && ! in_array($partnerId, $partnersToLink, true) => ['skipped', "Client « {$row['client']} » non repris (fiche ignorée ou en conflit)."],
                 $mode === null => ['skipped', 'Plan analytique inconnu : '.($account['plan_id'][1] ?? 'aucun').'.'],

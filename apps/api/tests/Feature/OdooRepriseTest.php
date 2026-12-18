@@ -55,6 +55,7 @@ function fakeSahaOdoo(array $ids): string
             $account(502, 'EXP2026086', [102, '013 CLIENT UN'], 5, 'export', 2, 0, [8, 'Gérante']),
             $account(503, 'TER2026064', [104, '012 DOUBLON'], 9, 'import', 0, 0, false),
             $account(504, 'IMP2026001', false, 5, 'import', 0, 0, false),
+            $account(505, 'IMP2026058', [102, '013 CLIENT UN'], 5, 'import', 0, 0, false), // même nom que le 501
         ]),
         'saha.odoo.com/json/2/res.users/read' => Http::response([
             ['id' => 7, 'login' => 'transit_agent@test.local', 'email' => false],
@@ -79,9 +80,10 @@ it('simule la reprise sans rien écrire et en signale les anomalies', function (
         ->expectsOutputToContain('Tiers : 5 fiches Odoo · 2 à créer · 0 déjà reliés · 1 reliés à un tiers SILARIS existant · 1 ignorés (ni client ni fournisseur) · 1 en conflit')
         ->expectsOutputToContain('[create] CMA CGM — Sans code à 3 chiffres : code provisoire.')
         ->expectsOutputToContain('[conflict] 012 DOUBLON — Le code CLI-012 est aussi porté par la fiche Odoo n° 101 « 012 ACME IMPORT ».')
-        ->expectsOutputToContain('Dossiers : 4 comptes Odoo · 2 à créer (1 clos, 1 ouverts)')
+        ->expectsOutputToContain('Dossiers : 5 comptes Odoo · 2 à créer (1 clos, 1 ouverts) · 0 déjà repris · 0 reliés à un dossier SILARIS · 2 écartés · 1 en conflit · 0 en échec')
         ->expectsOutputToContain('[skipped] TER2026064 — Client « 012 DOUBLON » non repris')
         ->expectsOutputToContain('[skipped] IMP2026001 — Dossier sans client dans Odoo.')
+        ->expectsOutputToContain('[conflict] IMP2026058 — Référence aussi portée par le compte Odoo n° 501 (client « 012 ACME IMPORT ») : renommez l\'un des deux dans Odoo.')
         ->expectsOutputToContain('IMP2026058')
         ->assertSuccessful();
 
@@ -149,7 +151,7 @@ it('se lance depuis Paramètres › Odoo et en garde le rapport, sans accès au 
     $this->withToken($admin)->postJson('/api/v1/odoo/reprise', ['apply' => false])
         ->assertStatus(202)->assertJsonPath('reprise.status', 'done')->assertJsonPath('reprise.apply', false);
     $output = $this->withToken($admin)->getJson('/api/v1/odoo/reprise')->assertOk()->json('reprise.output');
-    expect($output)->toContain('SIMULATION')->toContain('Dossiers : 4 comptes Odoo · 2 à créer (1 clos, 1 ouverts)')
+    expect($output)->toContain('SIMULATION')->toContain('Dossiers : 5 comptes Odoo · 2 à créer (1 clos, 1 ouverts) · 0 déjà repris · 0 reliés à un dossier SILARIS · 2 écartés · 1 en conflit · 0 en échec')
         ->and(DB::table('shipments')->count())->toBe(0);
 
     // Agent par défaut : la personne qui lance (admin), sauf e-mail donné.
