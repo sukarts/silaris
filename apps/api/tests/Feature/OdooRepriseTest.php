@@ -42,6 +42,7 @@ function fakeSahaOdoo(array $ids): string
 
     Http::fake([
         'saha.odoo.com/json/2/res.partner.category/search_read' => Http::response([['id' => 1, 'name' => 'Client']]),
+        'saha.odoo.com/json/2/res.partner/fields_get' => Http::response([]), // sans module saha_partner : code en tête du nom
         'saha.odoo.com/json/2/res.partner/search_read' => Http::response([
             $partner(101, '012 ACME IMPORT', 3, 0),
             $partner(102, '013 CLIENT UN', 1, 0),   // le tiers SILARIS « Client Un » (CLI1), relié par son nom
@@ -76,7 +77,7 @@ it('simule la reprise sans rien écrire et en signale les anomalies', function (
     $this->artisan('odoo:reprise', ['tenant' => $slug, '--agent' => 'admin@test.local'])
         ->expectsOutputToContain('SIMULATION')
         ->expectsOutputToContain('Tiers : 5 fiches Odoo · 2 à créer · 0 déjà reliés · 1 reliés à un tiers SILARIS existant · 1 ignorés (ni client ni fournisseur) · 1 en conflit')
-        ->expectsOutputToContain('[create] CMA CGM — Nom sans code à 3 chiffres : code provisoire.')
+        ->expectsOutputToContain('[create] CMA CGM — Sans code à 3 chiffres : code provisoire.')
         ->expectsOutputToContain('[conflict] 012 DOUBLON — Le code 012 est aussi porté par la fiche Odoo n° 101.')
         ->expectsOutputToContain('Dossiers : 4 comptes Odoo · 2 à créer (1 clos, 1 ouverts)')
         ->expectsOutputToContain('[skipped] TER2026064 — Client « 012 DOUBLON » non repris')
