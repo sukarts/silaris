@@ -8,18 +8,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Silaris\Modules\Expense\Application\Service\MarginCalculator;
 use Silaris\Modules\Expense\Infrastructure\Persistence\Model\ExpenseModel;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
 
 /**
- * Dépenses d'un dossier — factures fournisseurs, et la marge réelle qu'elles
- * dessinent face à la prévision de la cotation.
+ * Dépenses d'un dossier — factures fournisseurs. Chiffre d'affaires et marge
+ * se lisent dans Odoo, qui tient la facturation (étape 29).
  */
 class ExpenseController
 {
-    public function __construct(private readonly MarginCalculator $margin) {}
-
     /** GET /v1/expenses — toutes les dépenses, tous dossiers, filtrables. */
     public function all(Request $request): JsonResponse
     {
@@ -39,7 +36,7 @@ class ExpenseController
         );
     }
 
-    /** GET /v1/shipments/{id}/expenses — dépenses du dossier + marge. */
+    /** GET /v1/shipments/{id}/expenses — dépenses du dossier. */
     public function index(string $shipmentId): JsonResponse
     {
         ShipmentModel::findOrFail($shipmentId);
@@ -49,7 +46,6 @@ class ExpenseController
                 ->with('supplier:id,code,name')
                 ->orderByDesc('created_at')
                 ->get(),
-            'margin' => $this->margin->forShipment($shipmentId),
         ]);
     }
 
@@ -84,8 +80,7 @@ class ExpenseController
 
     /**
      * PATCH /v1/expenses/{id} — tant qu'elle n'est pas validée. Au-delà, elle
-     * pèse dans la marge et le classement des agents : seule la validation
-     * (expenses.validate) en change l'état.
+     * est engagée : seule la validation (expenses.validate) en change l'état.
      */
     public function update(Request $request, string $expenseId): JsonResponse
     {
@@ -103,7 +98,7 @@ class ExpenseController
         return response()->json(null, 204);
     }
 
-    /** POST /v1/expenses/{id}/validate — contrôle d'une dépense avant qu'elle pèse dans la marge. */
+    /** POST /v1/expenses/{id}/validate — contrôle d'une dépense avant qu'elle soit engagée. */
     public function validateExpense(Request $request, string $expenseId): JsonResponse
     {
         $expense = ExpenseModel::whereIn('status', ['recorded', 'validated'])->findOrFail($expenseId);

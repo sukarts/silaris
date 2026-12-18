@@ -8,33 +8,24 @@ use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
-// seedDossierWithForecast() vit dans tests/Pest.php — partagé avec le rapport
-// d'efficacité par agent.
+// seedDossierWithForecast() vit dans tests/Pest.php.
 
-it('dégage la marge réelle face à la prévisionnelle une fois les dépenses validées', function (): void {
+it('enregistre une dépense sur le dossier puis la valide', function (): void {
     $ids = seedCore();
     $shipmentId = seedDossierWithForecast($ids);
     $token = tokenFor($ids['user_finance_manager']);
 
-    // Une dépense fournisseur de 200 000, enregistrée puis validée.
     $expense = $this->withToken($token)->postJson("/api/v1/shipments/{$shipmentId}/expenses", [
         'label' => 'Acconage', 'amount' => 200_000, 'currency_code' => 'XOF',
     ])->assertCreated()->json();
-
-    // Tant qu'elle n'est pas validée, elle ne pèse pas dans le coût réel.
-    $before = $this->withToken($token)->getJson("/api/v1/shipments/{$shipmentId}/expenses")->assertOk()->json('margin');
-    expect((float) $before['real']['cost'])->toBe(0.0)
-        ->and((float) $before['real']['pending_cost'])->toBe(200_000.0)
-        ->and((float) $before['forecast']['margin'])->toBe(300_000.0);
+    expect($expense['status'])->toBe('recorded');
 
     $this->withToken($token)->postJson("/api/v1/expenses/{$expense['id']}/validate", ['status' => 'validated'])->assertOk();
 
-    $m = $this->withToken($token)->getJson("/api/v1/shipments/{$shipmentId}/expenses")->assertOk()->json('margin');
-    // Réel : CA 1 200 000 − coût 200 000 = 1 000 000 ; écart vs prévu +700 000.
-    expect((float) $m['real']['revenue'])->toBe(1_200_000.0)
-        ->and((float) $m['real']['cost'])->toBe(200_000.0)
-        ->and((float) $m['real']['margin'])->toBe(1_000_000.0)
-        ->and((float) $m['variance'])->toBe(700_000.0);
+    $rows = $this->withToken($token)->getJson("/api/v1/shipments/{$shipmentId}/expenses")->assertOk()->json('data');
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['status'])->toBe('validated')
+        ->and((float) $rows[0]['amount'])->toBe(200_000.0);
 });
 
 it('ne laisse pas l\'agent fixer le statut d\'une dépense ni toucher une dépense validée', function (): void {
@@ -52,7 +43,7 @@ it('ne laisse pas l\'agent fixer le statut d\'une dépense ni toucher une dépen
     $this->withToken($agent)->patchJson("/api/v1/expenses/{$expense['id']}", ['status' => 'paid'])->assertOk();
     expect(DB::table('expenses')->where('id', $expense['id'])->value('status'))->toBe('recorded');
 
-    // Une fois validée, ni modification ni suppression : elle pèse dans la marge.
+    // Une fois validée, ni modification ni suppression : elle est engagée.
     freshAuth();
     $this->withToken(tokenFor($ids['user_accountant']))->postJson("/api/v1/expenses/{$expense['id']}/validate", ['status' => 'validated'])->assertOk();
     freshAuth();

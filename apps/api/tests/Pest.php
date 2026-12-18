@@ -27,27 +27,6 @@ function seedShipmentFor(array $ids, string $clientId, string $reference): strin
     return $shipmentId;
 }
 
-/** Facture validée d'une ligne — helper partagé entre suites. */
-function seedInvoiceWithLine(array $ids): string
-{
-    $invoiceId = (string) Str::uuid7();
-    DB::table('invoices')->insert([
-        'id' => $invoiceId, 'tenant_id' => $ids['tenant'], 'company_id' => $ids['company'],
-        'type' => 'invoice', 'number' => 'F-2026-0001', 'party_id' => $ids['client'],
-        'status' => 'validated', 'currency_code' => 'XOF',
-        'total_excl_tax' => 100000, 'total_tax' => 18000, 'total_incl_tax' => 118000,
-        'issue_date' => now()->toDateString(), 'due_date' => now()->addDays(30)->toDateString(),
-        'created_at' => now(), 'updated_at' => now(),
-    ]);
-    DB::table('invoice_lines')->insert([
-        'id' => (string) Str::uuid7(), 'invoice_id' => $invoiceId, 'position' => 1,
-        'service_code' => 'FRT', 'description' => 'Fret maritime test', 'quantity' => 1,
-        'unit' => 'flat', 'unit_price' => 100000, 'created_at' => now(), 'updated_at' => now(),
-    ]);
-
-    return $invoiceId;
-}
-
 /** Conteneur du tenant — helper partagé entre suites. */
 function seedContainer(array $ids, string $number = 'MSCU1234566'): string
 {
@@ -193,7 +172,7 @@ function seedAwb(array $ids, string $airlineId): string
     return $awbId;
 }
 
-/** Dossier avec sa cotation acceptée (vente 1 000 000, coût estimé 700 000) et une facture 1 200 000 HT. */
+/** Dossier avec sa cotation acceptée (vente 1 000 000, coût estimé 700 000). */
 function seedDossierWithForecast(array $ids): string
 {
     $quoteId = (string) Str::uuid7();
@@ -209,15 +188,6 @@ function seedDossierWithForecast(array $ids): string
 
     $shipmentId = seedShipmentFor($ids, $ids['client'], 'IMP-EXP-0001');
     DB::table('shipments')->where('id', $shipmentId)->update(['quote_id' => $quoteId]);
-
-    DB::table('invoices')->insert([
-        'id' => (string) Str::uuid7(), 'tenant_id' => $ids['tenant'], 'company_id' => $ids['company'],
-        'type' => 'invoice', 'number' => 'F-2026-0500', 'party_id' => $ids['client'],
-        'status' => 'validated', 'currency_code' => 'XOF',
-        'total_excl_tax' => 1_200_000, 'total_tax' => 0, 'total_incl_tax' => 1_200_000,
-        'issue_date' => now()->toDateString(), 'shipment_id' => $shipmentId,
-        'created_at' => now(), 'updated_at' => now(),
-    ]);
 
     return $shipmentId;
 }

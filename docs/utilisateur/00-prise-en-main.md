@@ -11,7 +11,7 @@ Règles de mot de passe : 12 caractères minimum, majuscule, minuscule, chiffre 
 Profil → Sécurité → Activer la 2FA → scannez le QR code → saisissez le premier code → **conservez les 8 codes de récupération affichés une seule fois** (coffre de mots de passe, jamais en clair dans un email).
 
 ## S'orienter
-- **Barre latérale** : sections selon vos droits — Opérations (Dossiers, Bookings, Conteneurs, Aérien, Routier), Commercial (CRM, Cotations, Facturation), Ressources (Documents, Administration). Un élément absent = droit non attribué (voir votre administrateur).
+- **Barre latérale** : sections selon vos droits — Opérations (Dossiers, Bookings, Conteneurs, Aérien, Routier), Commercial (CRM, Cotations, Dépenses), Ressources (Documents, Administration). Un élément absent = droit non attribué (voir votre administrateur).
 - **Recherche globale** (en haut) : référence dossier, n° BL/AWB, conteneur, client.
 - **Tableau de bord** : indicateurs temps réel (dossiers actifs, conteneurs, retards, documents manquants, CA du mois), volumes 6 mois, alertes (surestaries, cut-offs sous 48 h, retards), dossiers récents. Rafraîchi automatiquement chaque minute.
 

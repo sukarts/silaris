@@ -43,12 +43,6 @@ class DashboardController
             'containers_active' => (int) $open->sum('active_containers'),
             'delays' => $open->where('is_delayed', true)->count(),
             'missing_documents' => (int) $open->sum('missing_documents'),
-            'revenue_month' => (float) DB::table('invoices')
-                ->where('tenant_id', $tenantId)
-                ->where('type', 'invoice')
-                ->where('status', 'validated')
-                ->whereBetween('issue_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
-                ->sum('total_excl_tax'),
         ];
 
         // ——— Volumes 6 mois (dossiers créés, par sens) ———

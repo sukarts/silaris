@@ -6,7 +6,6 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Silaris\Modules\Billing\Infrastructure\Persistence\Model\InvoiceModel;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\BookingModel;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\ContainerModel;
@@ -29,7 +28,6 @@ final class ReindexSearch extends Command
         PartyModel::class,
         ContainerModel::class,
         BookingModel::class,
-        InvoiceModel::class,
     ];
 
     public function handle(TenantContext $context): int

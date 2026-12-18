@@ -106,18 +106,3 @@ it('respecte une préférence email désactivée : delivery skipped, aucun envoi
     Mail::assertNothingSent();
     expect(DB::table('notification_deliveries')->where('status', 'skipped')->count())->toBe(1);
 });
-
-it('notifie « facture disponible » sur invoice.validated', function (): void {
-    Mail::fake();
-    $ids = seedCore();
-    $shipmentId = seedOutboxEvent($ids, 'invoice.validated', []);
-    // Réécrit le payload avec les données facture (seedOutboxEvent pose un payload générique).
-    DB::table('outbox_events')->where('event_type', 'invoice.validated')->update([
-        'payload' => json_encode(['number' => 'F-2026-0001', 'total' => '1500000.00', 'currency' => 'XOF', 'client_id' => $ids['client'], 'shipment_id' => $shipmentId]),
-    ]);
-
-    $this->artisan('outbox:process')->assertSuccessful();
-
-    Mail::assertSent(NotificationMail::class, fn ($mail) => str_contains($mail->mailSubject, 'F-2026-0001'));
-    expect(DB::table('notifications')->where('event_type', 'invoice_available')->count())->toBe(1);
-});

@@ -12,16 +12,16 @@ it('répond avec les groupes autorisés par les permissions du demandeur', funct
     // Admin : tous les groupes présents.
     $this->withToken(tokenFor($ids['user_admin']))->getJson('/api/v1/search?q=test')
         ->assertOk()
-        ->assertJsonStructure(['query', 'groups' => ['shipments', 'parties', 'containers', 'bookings', 'invoices']]);
+        ->assertJsonStructure(['query', 'groups' => ['shipments', 'parties', 'containers', 'bookings']]);
 });
 
-it('cache les groupes hors périmètre : un chauffeur ne voit ni CRM ni factures', function (): void {
+it('cache les groupes hors périmètre : un chauffeur ne voit pas le CRM', function (): void {
     $ids = seedCore();
 
     $groups = $this->withToken(tokenFor($ids['user_driver']))->getJson('/api/v1/search?q=test')
         ->assertOk()->json('groups');
 
-    expect($groups)->not->toHaveKeys(['parties', 'invoices']);
+    expect($groups)->not->toHaveKey('parties');
 });
 
 it('exige au moins 2 caractères', function (): void {

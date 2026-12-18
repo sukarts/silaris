@@ -49,7 +49,7 @@ it('laisse intacts les rôles propres au transitaire', function (): void {
         'name' => 'Facturation export', 'is_system' => false,
         'created_at' => now(), 'updated_at' => now(),
     ]);
-    DB::table('role_permissions')->insert(['role_id' => $custom, 'permission_key' => 'invoices.read']);
+    DB::table('role_permissions')->insert(['role_id' => $custom, 'permission_key' => 'shipments.read']);
 
     $this->artisan('silaris:deploy')->assertSuccessful();
 

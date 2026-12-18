@@ -31,9 +31,9 @@ arch('le Domain n utilise aucun modèle Eloquent')
 //    d'un autre module métier (communication par événements/contrats).
 arch('les Domains métier sont étanches entre eux')
     ->expect('Silaris\Modules\Shipment\Domain')
-    ->not->toUse(['Silaris\Modules\Ocean', 'Silaris\Modules\Billing', 'Silaris\Modules\Crm', 'Silaris\Modules\Pricing'])
+    ->not->toUse(['Silaris\Modules\Ocean', 'Silaris\Modules\Crm', 'Silaris\Modules\Pricing'])
     ->and('Silaris\Modules\Pricing\Domain')
-    ->not->toUse(['Silaris\Modules\Shipment', 'Silaris\Modules\Billing', 'Silaris\Modules\Crm']);
+    ->not->toUse(['Silaris\Modules\Shipment', 'Silaris\Modules\Crm']);
 
 // 4. Les ACL (OdooSync, CarrierConnect) ne fuient jamais dans les Domains.
 arch('les ACL ne contaminent pas le domaine')

@@ -31,7 +31,6 @@ const SCREENS: { route: string; name: string; setup?: (page: import("@playwright
   },
   { route: "/crm", name: "10-crm" },
   { route: "/quotes", name: "11-cotations" },
-  { route: "/billing", name: "12-facturation" },
   { route: "/documents", name: "13-documents" },
   { route: "/admin", name: "14-administration" },
   { route: "/settings", name: "15-parametres-societe" },

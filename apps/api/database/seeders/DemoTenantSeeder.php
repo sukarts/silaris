@@ -39,7 +39,7 @@ class DemoTenantSeeder extends Seeder
             $this->seedParties();
             $this->seedTariffAndQuote();
             $this->seedShipments();
-            $this->seedBilling();
+            $this->seedSequences();
         });
 
         $this->command->info('Tenant démo "demo" créé — admin@demo.silaris.app / password');
@@ -206,7 +206,7 @@ class DemoTenantSeeder extends Seeder
                 'code' => $code, 'name' => $name, 'currency_code' => $cur,
                 'payment_terms_days' => $type === 'client' ? 30 : null,
                 'credit_limit' => $credit,
-                'notification_prefs' => json_encode($type === 'client' ? ['departure' => ['email'], 'arrival' => ['email', 'whatsapp'], 'delay' => ['email', 'whatsapp'], 'invoice_available' => ['email']] : []),
+                'notification_prefs' => json_encode($type === 'client' ? ['departure' => ['email'], 'arrival' => ['email', 'whatsapp'], 'delay' => ['email', 'whatsapp']] : []),
                 'owner_id' => $this->ids['user_commercial'],
                 'created_at' => $now, 'updated_at' => $now,
             ]);
@@ -509,40 +509,12 @@ class DemoTenantSeeder extends Seeder
         ]);
     }
 
-    private function seedBilling(): void
+    /** Séquences alignées sur les numéros déjà utilisés par la démo. */
+    private function seedSequences(): void
     {
-        $now = now();
-        $taxId = $this->uuid();
-        DB::table('tax_rates')->insert([
-            'id' => $taxId, 'tenant_id' => $this->tenantId, 'name' => 'TVA CI 18 %',
-            'rate_percent' => 18, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now,
-        ]);
-
-        // Facture validée (dossier FCL) — insérée directement à l'état validé.
-        $inv = $this->uuid();
-        DB::table('invoices')->insert([
-            'id' => $inv, 'tenant_id' => $this->tenantId, 'company_id' => $this->ids['company'],
-            'type' => 'invoice', 'number' => 'F-2026-0315',
-            'party_id' => $this->ids['party_sicoa'], 'shipment_id' => $this->ids['shipment_fcl'],
-            'quote_id' => $this->ids['quote'],
-            'status' => 'validated', 'payment_status' => 'unpaid', 'currency_code' => 'XOF',
-            'total_excl_tax' => 4_570_000, 'total_tax' => 822_600, 'total_incl_tax' => 5_392_600,
-            'issue_date' => '2026-07-22', 'due_date' => '2026-08-21',
-            'validated_at' => '2026-07-22 09:00:00+00', 'validated_by' => $this->ids['user_comptable'],
-            'created_at' => $now, 'updated_at' => $now,
-        ]);
-        DB::table('invoice_lines')->insert([
-            ['id' => $this->uuid(), 'invoice_id' => $inv, 'position' => 1, 'service_code' => 'freight', 'description' => 'Fret maritime 2 x 40HC Shanghai → Abidjan', 'quantity' => 2, 'unit' => 'container', 'unit_price' => 1_470_000, 'tax_rate_id' => $taxId, 'created_at' => $now, 'updated_at' => $now],
-            ['id' => $this->uuid(), 'invoice_id' => $inv, 'position' => 2, 'service_code' => 'handling', 'description' => 'THC Abidjan 2 x 40HC', 'quantity' => 2, 'unit' => 'container', 'unit_price' => 285_000, 'tax_rate_id' => $taxId, 'created_at' => $now, 'updated_at' => $now],
-            ['id' => $this->uuid(), 'invoice_id' => $inv, 'position' => 3, 'service_code' => 'customs', 'description' => 'Dédouanement import', 'quantity' => 1, 'unit' => 'flat', 'unit_price' => 350_000, 'tax_rate_id' => $taxId, 'created_at' => $now, 'updated_at' => $now],
-            ['id' => $this->uuid(), 'invoice_id' => $inv, 'position' => 4, 'service_code' => 'transport', 'description' => 'Livraison finale 2 conteneurs', 'quantity' => 2, 'unit' => 'container', 'unit_price' => 150_000, 'tax_rate_id' => $taxId, 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        // Séquences alignées sur les numéros utilisés
         foreach ([
             ['shipment:ABJ:2026', 128],
             ['quote:2026', 412],
-            ['invoice:'.$this->ids['company'].':invoice', 315],
         ] as [$scope, $value]) {
             DB::table('sequences')->insert([
                 'tenant_id' => $this->tenantId, 'scope' => $scope, 'last_value' => $value,

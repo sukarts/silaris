@@ -1,6 +1,8 @@
 # Guide Comptable
 
-Principe fondateur : **SILARIS ne fait pas de comptabilité**. Il produit les documents (devis, proformas, factures, avoirs) et se synchronise avec **Odoo**, seule source de vérité comptable.
+> **Depuis le 18/12/2026, la facturation se tient dans Odoo** (factures, avoirs, règlements, recouvrement, FNE). Les écrans Facturation et Recouvrement, ainsi que les rapports de marge, ont été retirés de SILARIS. Ce guide est conservé pour l'historique ; seules les sections Cotations et Dépenses restent d'actualité.
+
+Principe fondateur : **SILARIS ne fait pas de comptabilité**. Il produit les devis et se synchronise avec **Odoo**, seule source de vérité comptable et de facturation.
 
 ## Factures
 « Commercial → Facturation ». Une facture naît en **brouillon** (modifiable). **Valider** :

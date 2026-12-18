@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\PackageModel;
+use Silaris\Modules\OdooSync\Application\Service\DossierInvoicing;
 use Silaris\Modules\Shared\Domain\Exception\DomainException;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
@@ -68,7 +69,10 @@ final class PackageTransitionForbidden extends DomainException
  */
 class PackageController
 {
-    public function __construct(private readonly TenantContext $tenant) {}
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly DossierInvoicing $invoicing,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -219,8 +223,8 @@ class PackageController
             throw PackageTransitionForbidden::make($package->status, $data['action']);
         }
 
-        // Remise contre règlement : bloquée tant que les factures du dossier ne sont pas soldées
-        // (statut rapatrié d'Odoo). Dérogation tracée : permission packages.force_delivery + force=true.
+        // Remise contre règlement : bloquée tant que le dossier n'est pas facturé et encaissé dans
+        // Odoo (étape 29). Dérogation tracée : permission packages.force_delivery + force=true.
         $forced = false;
         if ($data['action'] === 'delivered' && $this->paymentRequiredBeforeDelivery()) {
             $unsettled = $this->unsettledInvoices($package->shipment_id);
@@ -387,27 +391,21 @@ class PackageController
     }
 
     /**
-     * Factures non soldées du dossier (type facture, émises, non payées).
-     * Aucune facture émise = également bloquant (remise contre facture réglée).
+     * Ce qui s'oppose à la remise, lu dans Odoo sur le dossier : aucune facture émise, ou un
+     * reste à encaisser. Sans liaison Odoo, rien à vérifier.
      *
      * @return list<string>
      */
     private function unsettledInvoices(string $shipmentId): array
     {
-        $invoices = DB::table('invoices')
-            ->where('shipment_id', $shipmentId)
-            ->where('type', 'invoice')
-            ->where('status', '<>', 'draft')
-            ->get(['number', 'payment_status']);
+        $reference = (string) ShipmentModel::whereKey($shipmentId)->value('reference');
+        $billing = $this->invoicing->forShipment($shipmentId, $reference);
 
-        if ($invoices->isEmpty()) {
-            return ['aucune facture émise sur ce dossier'];
-        }
-
-        return $invoices
-            ->filter(fn ($invoice) => $invoice->payment_status !== 'paid')
-            ->map(fn ($invoice) => "{$invoice->number} ({$invoice->payment_status})")
-            ->values()
-            ->all();
+        return match (true) {
+            $billing === null => [],
+            ! $billing['invoiced'] => ['aucune facture émise sur ce dossier dans Odoo'],
+            $billing['outstanding'] > 0 => ['reste à encaisser '.number_format($billing['outstanding'], 0, ',', ' ').' FCFA (Odoo)'],
+            default => [],
+        };
     }
 }

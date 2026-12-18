@@ -1,8 +1,8 @@
 # SILARIS — Transport Management System
 
-Plateforme SaaS de gestion de transit international pour transitaires, commissionnaires en douane et logisticiens : dossiers maritime/aérien/routier/multimodal, tracking automatique (connecteurs compagnies, standard DCSA), cotations, facturation opérationnelle, portail client, intégration comptable **Odoo**.
+Plateforme SaaS de gestion de transit international pour transitaires, commissionnaires en douane et logisticiens : dossiers maritime/aérien/routier/multimodal, tracking automatique (connecteurs compagnies, standard DCSA), cotations, portail client, intégration comptable **Odoo**.
 
-> La comptabilité (écritures, TVA, grand livre) vit dans Odoo — jamais ici. SILARIS pousse des documents et rapatrie taxes + statuts de paiement.
+> La comptabilité (écritures, TVA, grand livre) vit dans Odoo — jamais ici. La facturation aussi (étape 29) : SILARIS pousse tiers et dossiers, et lit dans Odoo ce qu'il faut pour ses contrôles d'exploitation.
 
 ## Stack
 

@@ -84,7 +84,6 @@ final class OutboxProcessor
             $event->event_type === 'shipment.step_advanced' && isset(self::STEP_EVENTS[$payload['to'] ?? '']) => $this->notifyShipment(
                 $event, self::STEP_EVENTS[$payload['to']], [],
             ),
-            $event->event_type === 'invoice.validated' => $this->notifyInvoice($event, $payload),
             default => false, // événement sans notification associée — publié sans effet
         };
     }
@@ -105,28 +104,6 @@ final class OutboxProcessor
 
         return $this->dispatcher->dispatchToClient(
             $event->tenant_id, $eventType, $shipment->id, $shipment->client_id, $variables,
-        ) !== null;
-    }
-
-    /** @param array<string, mixed> $payload */
-    private function notifyInvoice(object $event, array $payload): bool
-    {
-        $clientId = $payload['client_id'] ?? null;
-        if ($clientId === null) {
-            return false;
-        }
-
-        $reference = isset($payload['shipment_id'])
-            ? DB::table('shipments')->where('id', $payload['shipment_id'])->value('reference')
-            : null;
-
-        return $this->dispatcher->dispatchToClient(
-            $event->tenant_id, 'invoice_available', $payload['shipment_id'] ?? null, (string) $clientId, [
-                'invoice_number' => $payload['number'] ?? null,
-                'total' => $payload['total'] ?? null,
-                'currency' => $payload['currency'] ?? null,
-                'reference' => $reference ?? '—',
-            ],
         ) !== null;
     }
 
