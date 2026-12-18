@@ -786,7 +786,7 @@ function TenantPurge() {
 
   const start = useMutation({
     mutationFn: async (apply: boolean) => {
-      const { data: r, error } = await rawApi.POST("/v1/odoo/purge", { body: { apply, confirm: apply ? confirm : null } });
+      const { data: r, error } = await rawApi.POST("/v1/odoo/purge", { body: { apply, confirm: apply ? data?.slug ?? confirm : null } });
       if (error) throw new Error(problemMessage(error));
       return (r as { purge: Reprise | null }).purge;
     },
@@ -801,7 +801,8 @@ function TenantPurge() {
 
   const running = purge?.status === "running" || start.isPending;
   const label = purge?.apply ? "Remise à blanc" : "Simulation";
-  const armed = data?.slug !== undefined && confirm === data.slug;
+  // La casse ne compte pas : le libellé du champ s'affiche en capitales, le slug est en minuscules.
+  const armed = data?.slug !== undefined && confirm.trim().toLowerCase() === data.slug.toLowerCase();
 
   return (
     <div className="mt-6 flex flex-col gap-3 border-t border-line pt-5">
@@ -815,8 +816,8 @@ function TenantPurge() {
         <button type="button" onClick={() => start.mutate(false)} disabled={running} className={buttonSecondary}>
           Simuler
         </button>
-        <Field label={`Tapez « ${data?.slug ?? "…"} » pour confirmer`}>
-          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={running} className={`${inputClass} mono`} autoComplete="off" />
+        <Field label="Identifiant du tenant, pour confirmer">
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={running} placeholder={data?.slug ?? "…"} className={`${inputClass} mono`} autoComplete="off" />
         </Field>
         <button type="button" disabled={running || !armed} className={`${buttonPrimary} !bg-crit`}
           onClick={() => window.confirm("Effacer définitivement toutes les données saisies de ce tenant ? Les utilisateurs et la liaison Odoo sont conservés.") && start.mutate(true)}>
