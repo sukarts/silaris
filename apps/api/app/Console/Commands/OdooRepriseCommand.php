@@ -113,9 +113,9 @@ class OdooRepriseCommand extends Command
         $created = array_filter($rows, fn (array $r) => $r['action'] === 'create');
         $closed = count(array_filter($created, fn (array $r) => $r['closed']));
         $this->newLine();
-        $this->line(sprintf('Dossiers : %d comptes Odoo · %d à créer (%d clos, %d ouverts) · %d déjà repris · %d reliés à un dossier SILARIS · %d écartés · %d en échec',
+        $this->line(sprintf('Dossiers : %d comptes Odoo · %d à créer (%d clos, %d ouverts) · %d déjà repris · %d reliés à un dossier SILARIS · %d écartés · %d en conflit · %d en échec',
             count($rows) - ($count['silaris_only'] ?? 0), count($created), $closed, count($created) - $closed,
-            $count['already'] ?? 0, $count['link'] ?? 0, $count['skipped'] ?? 0, $count['failed'] ?? 0));
+            $count['already'] ?? 0, $count['link'] ?? 0, $count['skipped'] ?? 0, $count['conflict'] ?? 0, $count['failed'] ?? 0));
 
         foreach ($rows as $row) {
             if ($row['message'] !== null) {
