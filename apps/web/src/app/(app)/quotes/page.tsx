@@ -19,6 +19,7 @@ interface Quote {
   total_buy_amount: string | null;
   valid_until: string;
   approved_at: string | null;
+  parent: { id: string; number: string } | null;
   party: { name: string };
 }
 
@@ -75,6 +76,7 @@ export default function QuotesPage() {
                 <tr key={quote.id} className="border-b border-line last:border-0 hover:bg-sea/5">
                   <td className="mono px-3 py-2.5 font-semibold">
                     <Link href={`/quotes/${quote.id}`} className="text-sea hover:underline">{quote.number}</Link>
+                    {quote.parent && <div className="text-[11px] font-normal text-ink-3">avenant de {quote.parent.number}</div>}
                   </td>
                   <td className="px-3 py-2.5">{quote.party.name}</td>
                   <td className="mono px-3 py-2.5 text-ink-2">{quote.origin_locode} → {quote.destination_locode}</td>

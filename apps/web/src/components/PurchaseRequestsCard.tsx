@@ -3,10 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
-import { PR_STATUS, PurchaseRequestForm, money, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import Link from "next/link";
+import { PR_STATUS, PurchaseRequestForm, money, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
 import { useCan } from "@/stores/auth";
 
-/** Demandes d'achat du dossier et reste disponible par ligne cotée (D14, D15). */
+const QUOTE_STATUS: Record<string, string> = { draft: "brouillon", sent: "envoyé", accepted: "accepté", rejected: "refusé", expired: "expiré" };
+
+/** Demandes d'achat du dossier et reste disponible par ligne cotée (D14, D15), avenants compris (D16). */
 export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
   const queryClient = useQueryClient();
   const canCreate = useCan("purchase_requests.create");
@@ -20,7 +23,7 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
     queryKey: key,
     queryFn: async () => {
       const { data: r } = await rawApi.GET(`/v1/shipments/${shipmentId}/purchase-requests`);
-      return r as { data: PurchaseRequest[]; quote_lines: QuoteLineBudget[] };
+      return r as { data: PurchaseRequest[]; quote_lines: QuoteLineBudget[]; quote: DossierQuote | null; amendments: DossierQuote[] };
     },
   });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["purchase-requests"] });
@@ -47,6 +50,24 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
         )}
       </div>
 
+      {data?.quote && (
+        <p className="border-b border-line px-4 py-2 text-[12px] text-ink-2">
+          Cotation <Link href={`/quotes/${data.quote.id}`} className="mono font-semibold text-sea hover:underline">{data.quote.number}</Link>
+          {data.amendments.length > 0 && (
+            <> · avenants :{" "}
+              {data.amendments.map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/quotes/${a.id}`} className="mono font-semibold text-sea hover:underline">{a.number}</Link>
+                  <span className="text-ink-3"> ({QUOTE_STATUS[a.status] ?? a.status})</span>
+                </span>
+              ))}
+            </>
+          )}
+          {data.amendments.length === 0 && <span className="text-ink-3"> · un frais imprévu passe par un avenant de cotation, jamais hors cotation.</span>}
+        </p>
+      )}
+
       {(data?.quote_lines.length ?? 0) > 0 && (
         <table className="w-full border-b border-line text-[12px]">
           <thead>
@@ -60,7 +81,10 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
           <tbody>
             {data?.quote_lines.map((l) => (
               <tr key={l.id} className="border-t border-line">
-                <td className="px-4 py-1.5">{l.description}</td>
+                <td className="px-4 py-1.5">
+                  {l.description}
+                  {l.amendment && <span className="mono ml-1.5 text-[10px] text-ink-3">{l.quote_number}</span>}
+                </td>
                 <td className="mono px-4 py-1.5 text-right">{l.quoted_cost === null ? "—" : money(l.quoted_cost, l.currency_code)}</td>
                 <td className="mono px-4 py-1.5 text-right">{money(l.requested, l.currency_code)}</td>
                 <td className={`mono px-4 py-1.5 text-right font-semibold ${l.remaining !== null && l.remaining <= 0 ? "text-crit" : ""}`}>
