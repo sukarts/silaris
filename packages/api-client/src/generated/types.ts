@@ -7904,8 +7904,9 @@ export interface operations {
                 "filter[agent_id]"?: string;
                 "filter[delayed]"?: boolean;
                 "filter[open]"?: boolean;
+                "filter[closed]"?: boolean;
                 "filter[search]"?: string;
-                sort?: "eta" | "-eta" | "etd" | "-etd" | "reference" | "-reference";
+                sort?: "eta" | "-eta" | "etd" | "-etd" | "reference" | "-reference" | "closed_at" | "-closed_at";
                 per_page?: number;
                 cursor?: string;
             };
