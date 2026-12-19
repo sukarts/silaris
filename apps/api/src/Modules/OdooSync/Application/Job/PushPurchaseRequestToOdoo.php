@@ -17,6 +17,7 @@ use Silaris\Modules\OdooSync\Application\Service\SyncLogger;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClient;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooClientFactory;
 use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooRequestFailed;
+use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooUnavailable;
 use Silaris\Modules\Purchasing\Infrastructure\Persistence\Model\PurchaseRequestModel;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Throwable;
@@ -171,24 +172,32 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
             return 0;
         }
         $disk = Storage::disk(config('filesystems.documents_disk', 'local'));
-        $count = 0;
+        // Tout lu avant d'écrire : le disque (throw => false) renvoie null pour un fichier absent ou injoignable, et une
+        // pièce vide dans Odoo passerait pour envoyée. Lever OdooUnavailable fait retenter le job, visible en « failed ».
+        $attachments = [];
         foreach ($request->proofs as $document) {
             $version = $document->latestVersion();
             if ($version === null) {
                 continue;
             }
-            $client->create('ir.attachment', [
+            $bytes = $disk->get((string) $version->s3_key);
+            if ($bytes === null || $bytes === '') {
+                throw new OdooUnavailable("Pièce « {$version->original_filename} » illisible sur le disque des documents : envoi retenté.");
+            }
+            $attachments[] = [
                 'name' => (string) $version->original_filename,
                 'res_model' => self::MODEL,
                 'res_id' => $odooId,
                 'type' => 'binary',
                 'mimetype' => (string) ($version->mime_type ?: 'application/pdf'),
-                'datas' => base64_encode((string) $disk->get((string) $version->s3_key)),
-            ]);
-            $count++;
+                'datas' => base64_encode($bytes),
+            ];
+        }
+        foreach ($attachments as $values) {
+            $client->create('ir.attachment', $values);
         }
 
-        return $count;
+        return count($attachments);
     }
 
     /** @return array<string, mixed> */

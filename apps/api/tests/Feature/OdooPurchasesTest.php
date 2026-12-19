@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Silaris\Modules\OdooSync\Application\Job\PushPurchaseRequestToOdoo;
 use Silaris\Modules\OdooSync\Application\Service\PurchaseOrdersFromOdoo;
+use Silaris\Modules\OdooSync\Infrastructure\Transport\OdooUnavailable;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 
 /*
@@ -137,6 +139,52 @@ it('soumettre crée le bon de commande Odoo avec ses pièces, puis son état et 
     expect(DB::table('notification_deliveries')->where('notification_id', $notification->id)->where('channel', 'email')->where('recipient', $email)->value('status'))->toBe('sent');
     // Validée : plus rien à relire.
     expect($pull->pending())->toBe(0);
+});
+
+it('une pièce illisible sur le disque n est pas poussée vide : aucun ir.attachment, journal failed, la reprise la joint', function (): void {
+    $disk = config('filesystems.documents_disk', 'local');
+    Storage::fake($disk);
+    Http::preventStrayRequests();
+    $ids = seedCore();
+    $d = seedDossierWithQuotedLines($ids);
+    purchasesConnection($ids['tenant']);
+    linkShipmentToOdoo($ids['tenant'], $d['shipment'], 501);
+    $token = tokenFor($ids['user_transit_agent']);
+    Http::fake([
+        'saha.odoo.com/json/2/product.product/search_read' => Http::response([['id' => 77, 'default_code' => 'DEBOURS']]),
+        'saha.odoo.com/json/2/purchase.order/create' => Http::response([9004]),
+        'saha.odoo.com/json/2/purchase.order/read' => Http::response([['id' => 9004, 'name' => 'P00044', 'state' => 'draft', 'saha_motif_refus' => false]]),
+        'saha.odoo.com/json/2/ir.attachment/search_count' => Http::response(0),
+        'saha.odoo.com/json/2/ir.attachment/create' => Http::response([6]),
+    ]);
+
+    $request = $this->withToken($token)->postJson("/api/v1/shipments/{$d['shipment']}/purchase-requests", [
+        'supplier_id' => $d['supplier'], 'quote_line_id' => $d['acconage'], 'label' => 'Acconage', 'amount' => 100_000,
+    ])->assertCreated()->json();
+    $documentId = $this->withToken($token)->post('/api/v1/documents', [
+        'shipment_id' => $d['shipment'], 'type' => 'purchase_proof', 'title' => 'Pro forma',
+        'file' => UploadedFile::fake()->createWithContent('proforma.pdf', "%PDF-1.4\n%%EOF"),
+    ])->assertCreated()->json('document.id');
+    $this->withToken($token)->postJson("/api/v1/purchase-requests/{$request['id']}/proofs", ['document_id' => $documentId])->assertOk();
+    // Le worker lit un disque vide (volume non monté, S3 injoignable) : Storage::get() renvoie null sans lever (throw => false).
+    $key = (string) DB::table('document_versions')->where('document_id', $documentId)->value('s3_key');
+    Storage::disk($disk)->delete($key);
+    DB::table('purchase_requests')->where('id', $request['id'])->update(['status' => 'submitted', 'submitted_at' => now()]);
+
+    expect(fn () => PushPurchaseRequestToOdoo::dispatchSync($ids['tenant'], $request['id']))->toThrow(OdooUnavailable::class, 'proforma.pdf');
+    // Le bon est créé et mémorisé avant les pièces (une reprise ne le double pas) ; aucune pièce vide ne part, l'échec est visible.
+    expect(odooBodies('purchase.order/create'))->toHaveCount(1)->and(odooBodies('ir.attachment/create'))->toBeEmpty();
+    expect((int) DB::table('purchase_requests')->where('id', $request['id'])->value('odoo_id'))->toBe(9004);
+    $log = DB::table('odoo_sync_logs')->where('entity_type', 'purchase_request')->where('direction', 'push')->first();
+    expect($log->status)->toBe('failed')->and($log->error)->toContain('proforma.pdf');
+
+    // Disque revenu : la reprise joint la pièce avec son contenu, sans second bon de commande.
+    Storage::disk($disk)->put($key, "%PDF-1.4\n%%EOF");
+    PushPurchaseRequestToOdoo::dispatchSync($ids['tenant'], $request['id']);
+    expect(odooBodies('purchase.order/create'))->toHaveCount(1);
+    $attachment = odooBodies('ir.attachment/create')[0]['vals_list'][0];
+    expect($attachment)->toMatchArray(['res_id' => 9004, 'name' => 'proforma.pdf'])->and(base64_decode((string) $attachment['datas'], true))->toStartWith('%PDF-1.4');
+    expect(DB::table('odoo_sync_logs')->where('entity_type', 'purchase_request')->where('direction', 'push')->where('status', 'success')->count())->toBe(1);
 });
 
 it('le webhook relit un bon de commande annulé : refus et motif visibles par l agent ; coupé, il ignore les achats', function (): void {
