@@ -2929,7 +2929,7 @@
         "/v1/dashboard": {
             "get": {
                 "operationId": "dashboard.show",
-                "summary": "GET /v1/dashboard?months=6 \u2014 volumes sur 3, 6, 12 ou 24 mois (6 par d\u00e9faut)",
+                "summary": "GET /v1/dashboard?months=6 \u2014 volumes sur 3, 6, 12 ou 24 mois glissants (6 par d\u00e9faut),\nou sur une p\u00e9riode libre du mois au mois : ?from=2026-01&to=2026-06 (36 mois au plus)",
                 "tags": [
                     "Dashboard"
                 ],
@@ -2945,6 +2945,20 @@
                                 "12",
                                 "24"
                             ]
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -14579,7 +14593,10 @@
                         "type": "string"
                     },
                     "quote_line_id": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "label": {
                         "type": "string"
@@ -14650,6 +14667,12 @@
                             "null"
                         ],
                         "format": "date-time"
+                    },
+                    "service_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -14671,7 +14694,8 @@
                     "submitted_at",
                     "decided_at",
                     "created_at",
-                    "updated_at"
+                    "updated_at",
+                    "service_code"
                 ],
                 "title": "PurchaseRequestModel"
             },

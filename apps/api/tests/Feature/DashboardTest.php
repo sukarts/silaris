@@ -39,5 +39,15 @@ it('compte le terrestre à part et sert les volumes sur la période demandée, m
         ->and($twelve->firstWhere('road', 1)['month'])->toBe(now()->subMonths(8)->format('Y-m'));
 
     $this->withToken($token)->getJson('/api/v1/dashboard?months=7')->assertUnprocessable();
+
+    // Période libre, du mois au mois : trois mois autour du dossier terrestre, rien d'autre dedans.
+    $start = now()->startOfMonth();
+    $custom = collect($this->withToken($token)
+        ->getJson('/api/v1/dashboard?from='.$start->copy()->subMonths(9)->format('Y-m').'&to='.$start->copy()->subMonths(7)->format('Y-m'))
+        ->assertOk()->json('volumes'));
+    expect($custom)->toHaveCount(3)->and($custom->sum('road'))->toBe(1)->and($custom->sum('import'))->toBe(0)->and($custom->sum('export'))->toBe(0);
+    $this->withToken($token)->getJson('/api/v1/dashboard?from=2026-05&to=2026-01')->assertUnprocessable();
+    $this->withToken($token)->getJson('/api/v1/dashboard?from=2020-01&to=2026-01')->assertUnprocessable();
+    $this->withToken($token)->getJson('/api/v1/dashboard?from=2026-01')->assertUnprocessable();
     expect($import)->not->toBeEmpty();
 });

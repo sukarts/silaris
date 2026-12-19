@@ -598,7 +598,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** GET /v1/dashboard?months=6 — volumes sur 3, 6, 12 ou 24 mois (6 par défaut) */
+        /**
+         * GET /v1/dashboard?months=6 — volumes sur 3, 6, 12 ou 24 mois glissants (6 par défaut),
+         *     ou sur une période libre du mois au mois : ?from=2026-01&to=2026-06 (36 mois au plus)
+         */
         get: operations["dashboard.show"];
         put?: never;
         post?: never;
@@ -2928,7 +2931,7 @@ export interface components {
             company_id: string;
             shipment_id: string;
             supplier_id: string;
-            quote_line_id: string;
+            quote_line_id: string | null;
             label: string;
             amount: string;
             currency_code: string;
@@ -2946,6 +2949,7 @@ export interface components {
             created_at: string | null;
             /** Format: date-time */
             updated_at: string | null;
+            service_code: string | null;
         };
         /** QuoteModel */
         QuoteModel: {
@@ -4516,6 +4520,8 @@ export interface operations {
         parameters: {
             query?: {
                 months?: "3" | "6" | "12" | "24";
+                from?: string;
+                to?: string;
             };
             header?: never;
             path?: never;
