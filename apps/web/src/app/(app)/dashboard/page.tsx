@@ -44,6 +44,16 @@ const MODE_LABEL: Record<string, string> = {
 const MONTH_LABEL = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
 const PERIODS = [6, 12, 24];
 
+type Period = { months: number } | { from: string; to: string };
+
+/** Mois au format du champ natif (AAAA-MM), décalé de `delta` mois. */
+function monthValue(delta = 0): string {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + delta);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
 /** Au-delà de 12 mois, un libellé par trimestre ; janvier porte l'année. */
 function monthLabel(month: string, dense: boolean): string {
   const index = Number(month.slice(5)) - 1;
@@ -53,13 +63,17 @@ function monthLabel(month: string, dense: boolean): string {
 
 export default function DashboardPage() {
   const user = useAuth((state) => state.user);
-  const [months, setMonths] = useState(6);
+  const [period, setPeriod] = useState<Period>({ months: 6 });
+  const custom = "from" in period;
+  // Période libre : on n'interroge qu'une fois les deux mois saisis et dans l'ordre.
+  const query: Period | null = custom ? (period.from && period.to && period.from <= period.to ? period : null) : period;
   const { data, isLoading } = useQuery({
-    queryKey: ["dashboard", months],
+    queryKey: ["dashboard", query],
+    enabled: query !== null,
     refetchInterval: 60_000,
     placeholderData: (previous) => previous,
     queryFn: async () => {
-      const { data: response } = await rawApi.GET("/v1/dashboard", { params: { query: { months } } });
+      const { data: response } = await rawApi.GET("/v1/dashboard", { params: { query: query ?? { months: 6 } } });
       return response as DashboardPayload;
     },
   });
@@ -98,10 +112,23 @@ export default function DashboardPage() {
         <div className="rounded-xl border border-line bg-surface shadow-sm">
           <div className="flex items-center border-b border-line px-4 py-3">
             <h2 className="text-[13px] font-bold">Volumes import / export / terrestre</h2>
-            <select value={months} onChange={(e) => setMonths(Number(e.target.value))} aria-label="Période des volumes"
-              className="ml-auto rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink-2">
-              {PERIODS.map((p) => <option key={p} value={p}>{p} derniers mois</option>)}
-            </select>
+            <div className="ml-auto flex items-center gap-2">
+              <select value={custom ? "custom" : period.months} aria-label="Période des volumes"
+                onChange={(e) => setPeriod(e.target.value === "custom" ? { from: monthValue(-11), to: monthValue() } : { months: Number(e.target.value) })}
+                className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink-2">
+                {PERIODS.map((p) => <option key={p} value={p}>{p} derniers mois</option>)}
+                <option value="custom">Période personnalisée</option>
+              </select>
+              {custom && (
+                <>
+                  <input type="month" value={period.from} max={period.to || undefined} aria-label="Du mois" onChange={(e) => setPeriod({ ...period, from: e.target.value })}
+                    className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink-2" />
+                  <span className="text-xs text-ink-3">→</span>
+                  <input type="month" value={period.to} min={period.from || undefined} aria-label="Au mois" onChange={(e) => setPeriod({ ...period, to: e.target.value })}
+                    className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink-2" />
+                </>
+              )}
+            </div>
           </div>
           <div className="p-4">
             <div className="flex h-40 items-end gap-3" role="img" aria-label="Histogramme des volumes par mois">
@@ -119,7 +146,7 @@ export default function DashboardPage() {
                       <div className={`bg-ok ${volume.import === 0 && volume.export === 0 ? "rounded-t-sm" : ""}`} style={{ height: `${(volume.road / maxVolume) * 100}%` }} title={`Terrestre: ${volume.road}`} />
                     )}
                     {total === 0 && <div className="h-px bg-line" />}
-                    <span className="h-4 whitespace-nowrap pt-1 text-center text-[10px] text-ink-3">{monthLabel(volume.month, months > 12)}</span>
+                    <span className="h-4 whitespace-nowrap pt-1 text-center text-[10px] text-ink-3">{monthLabel(volume.month, (data?.volumes.length ?? 0) > 12)}</span>
                   </div>
                 );
               })}

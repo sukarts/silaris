@@ -6,7 +6,9 @@ namespace Silaris\Modules\Reporting\Interface\Http\Controller;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Silaris\Modules\Shared\Infrastructure\Auth\CurrentUser;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 
@@ -21,10 +23,28 @@ class DashboardController
         private readonly CurrentUser $currentUser,
     ) {}
 
-    /** GET /v1/dashboard?months=6 — volumes sur 3, 6, 12 ou 24 mois (6 par défaut). */
+    /**
+     * GET /v1/dashboard?months=6 — volumes sur 3, 6, 12 ou 24 mois glissants (6 par défaut),
+     * ou sur une période libre du mois au mois : ?from=2026-01&to=2026-06 (36 mois au plus).
+     */
     public function show(Request $request): JsonResponse
     {
-        $months = (int) ($request->validate(['months' => ['sometimes', 'integer', 'in:3,6,12,24']])['months'] ?? 6);
+        $data = $request->validate([
+            'months' => ['sometimes', 'integer', 'in:3,6,12,24'],
+            'from' => ['required_with:to', 'date_format:Y-m'],
+            'to' => ['required_with:from', 'date_format:Y-m', 'after_or_equal:from'],
+        ]);
+        if (isset($data['from'], $data['to'])) {
+            // Le jour est fixé au 1er : « 2026-02 » lu au 31 du mois glisserait en mars.
+            $from = Carbon::createFromFormat('Y-m-d', $data['from'].'-01')->startOfMonth();
+            $months = (int) $from->diffInMonths(Carbon::createFromFormat('Y-m-d', $data['to'].'-01')->startOfMonth()) + 1;
+            if ($months > 36) {
+                throw ValidationException::withMessages(['to' => 'La période ne peut pas dépasser 36 mois.']);
+            }
+        } else {
+            $months = (int) ($data['months'] ?? 6);
+            $from = now()->startOfMonth()->subMonths($months - 1);
+        }
         $tenantId = $this->tenant->id();
 
         $shipments = DB::table('v_shipments_list')
@@ -51,10 +71,10 @@ class DashboardController
         ];
 
         // ——— Volumes (dossiers créés par mois) : import, export, terrestre ; mois vides à zéro ———
-        $from = now()->startOfMonth()->subMonths($months - 1);
         $counts = DB::table('shipments')
             ->where('tenant_id', $tenantId)
             ->where('created_at', '>=', $from)
+            ->where('created_at', '<', $from->copy()->addMonths($months))
             ->selectRaw("to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, CASE WHEN mode = 'road' THEN 'road' ELSE direction END AS kind, count(*) AS cnt")
             ->groupByRaw('1, 2')
             ->get()
