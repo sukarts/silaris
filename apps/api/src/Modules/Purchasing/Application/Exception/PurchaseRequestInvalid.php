@@ -49,6 +49,11 @@ final class PurchaseRequestInvalid extends DomainException
         return new self("Fournisseur « {$supplier} » sans fiche Odoo : la demande ne peut pas devenir un bon de commande.", 'purchase_requests.supplier_without_odoo');
     }
 
+    public static function shipmentWithoutOdoo(string $reference): self
+    {
+        return new self("Le dossier {$reference} n'est pas encore relié à son compte analytique Odoo : réessayez dans quelques minutes.", 'purchase_requests.shipment_without_odoo');
+    }
+
     public function errorCode(): string
     {
         return $this->errorCode;

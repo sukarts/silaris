@@ -8,6 +8,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Silaris\Modules\Documents\Infrastructure\Persistence\Model\DocumentModel;
+use Silaris\Modules\OdooSync\Application\Job\PushPurchaseRequestToOdoo;
+use Silaris\Modules\OdooSync\Application\Service\EntityMap;
+use Silaris\Modules\OdooSync\Application\Service\PurchasesToOdoo;
 use Silaris\Modules\OdooSync\Application\Service\ShipmentsToOdoo;
 use Silaris\Modules\Purchasing\Application\Exception\PurchaseRequestInvalid;
 use Silaris\Modules\Purchasing\Application\Service\QuotedCostGuard;
@@ -27,6 +30,7 @@ class PurchaseRequestController
     public function __construct(
         private readonly QuotedCostGuard $guard,
         private readonly TenantContext $tenant,
+        private readonly EntityMap $map,
     ) {}
 
     /** GET /v1/purchase-requests — toutes les demandes, tous dossiers, filtrables. */
@@ -132,20 +136,26 @@ class PurchaseRequestController
 
     /**
      * POST /v1/purchase-requests/{id}/submit — la demande part vers Odoo : au moins une pièce, un
-     * fournisseur connu d'Odoo quand la liaison est active, et le coût coté toujours respecté.
+     * fournisseur connu d'Odoo quand la liaison est active, un dossier déjà relié à son compte
+     * analytique quand les demandes partent dans Odoo, et le coût coté toujours respecté.
      */
     public function submit(string $purchaseRequestId): JsonResponse
     {
-        $purchaseRequest = $this->draft($purchaseRequestId)->load(['supplier', 'proofs']);
+        $purchaseRequest = $this->draft($purchaseRequestId)->load(['supplier', 'proofs', 'shipment:id,reference']);
         if ($purchaseRequest->proofs->isEmpty()) {
             throw PurchaseRequestInvalid::noProof();
         }
-        if (ShipmentsToOdoo::enabled($this->tenant->id()) && $purchaseRequest->supplier?->odoo_id === null) {
+        $purchasesToOdoo = PurchasesToOdoo::enabled($this->tenant->id());
+        if (($purchasesToOdoo || ShipmentsToOdoo::enabled($this->tenant->id())) && $purchaseRequest->supplier?->odoo_id === null) {
             throw PurchaseRequestInvalid::supplierWithoutOdoo((string) $purchaseRequest->supplier?->name);
+        }
+        if ($purchasesToOdoo && $this->map->odooIdOf('shipment', $purchaseRequest->shipment_id) === null) {
+            throw PurchaseRequestInvalid::shipmentWithoutOdoo((string) $purchaseRequest->shipment?->reference);
         }
         $this->guard->assert($purchaseRequest->shipment_id, $purchaseRequest->quote_line_id, (float) $purchaseRequest->amount, $purchaseRequest->id);
 
         $purchaseRequest->update(['status' => 'submitted', 'submitted_at' => now()]);
+        PushPurchaseRequestToOdoo::enqueue($this->tenant->id(), $purchaseRequest->id);
 
         return response()->json($purchaseRequest->fresh(self::WITH));
     }

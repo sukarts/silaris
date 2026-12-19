@@ -465,6 +465,7 @@ interface OdooStatus {
   connection: OdooConnection | null;
   partners_from_odoo: boolean;
   shipments_to_odoo: boolean;
+  purchases_to_odoo: boolean;
   webhook_configured: boolean;
 }
 
@@ -557,14 +558,14 @@ function OdooForm({ initial, canConfigure }: { initial: OdooConnection | null; c
   );
 }
 
-/** Étape 29 — tiers tenus dans Odoo (D2, webhook) et dossiers envoyés dans Odoo (D1). */
+/** Étape 29 — tiers tenus dans Odoo (D2, webhook), dossiers envoyés dans Odoo (D1) et demandes d'achat validées dans Odoo (D4, D14). */
 function OdooLinks({ status, canConfigure }: { status: OdooStatus; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const toggle = useMutation({
-    mutationFn: async ({ path, enabled }: { path: "/v1/odoo/partners" | "/v1/odoo/shipments"; enabled: boolean }) => {
+    mutationFn: async ({ path, enabled }: { path: "/v1/odoo/partners" | "/v1/odoo/shipments" | "/v1/odoo/purchases"; enabled: boolean }) => {
       const { error } = await rawApi.PUT(path, { body: { enabled } });
       if (error) throw new Error(problemMessage(error));
     },
@@ -632,6 +633,19 @@ function OdooLinks({ status, canConfigure }: { status: OdooStatus; canConfigure:
         <input type="checkbox" checked={status.shipments_to_odoo} disabled={!canConfigure || toggle.isPending}
           onChange={(e) => toggle.mutate({ path: "/v1/odoo/shipments", enabled: e.target.checked })} />
         Les dossiers partent dans Odoo
+      </label>
+      <h3 className="pt-3 text-sm font-bold">Demandes d&apos;achat validées dans Odoo</h3>
+      <p className="text-xs text-ink-3">
+        Activé, chaque demande d&apos;achat soumise devient une demande de prix Odoo au nom du fournisseur (ligne « Débours
+        dossier », analytique du dossier, pièces PDF jointes), que la direction financière et la gérante approuvent dans Odoo.
+        L&apos;état redescend sur la demande (en approbation, validée avec le n° de bon de commande, refusée avec le motif) et
+        l&apos;agent est prévenu par e-mail. Posez aussi le webhook sur les bons de commande (changement d&apos;état) ; sans
+        lui, l&apos;état arrive au plus tard dans l&apos;heure.
+      </p>
+      <label className="flex items-center gap-2 text-[13px]">
+        <input type="checkbox" checked={status.purchases_to_odoo} disabled={!canConfigure || toggle.isPending}
+          onChange={(e) => toggle.mutate({ path: "/v1/odoo/purchases", enabled: e.target.checked })} />
+        Les demandes d&apos;achat partent dans Odoo
       </label>
       {message && <p className="text-[12px] text-ink-2" role="status">{message}</p>}
     </div>

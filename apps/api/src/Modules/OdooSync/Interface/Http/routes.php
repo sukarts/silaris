@@ -10,6 +10,7 @@ Route::prefix('odoo')->group(function (): void {
     Route::put('/config', [OdooController::class, 'configure'])->can('odoo.configure');
     Route::put('/partners', [OdooController::class, 'partners'])->can('odoo.configure');
     Route::put('/shipments', [OdooController::class, 'shipments'])->can('odoo.configure');
+    Route::put('/purchases', [OdooController::class, 'purchases'])->can('odoo.configure');
     Route::post('/webhook-token', [OdooController::class, 'webhookToken'])->can('odoo.configure');
     Route::get('/reprise', [OdooController::class, 'reprise'])->can('odoo.read');
     Route::post('/reprise', [OdooController::class, 'startReprise'])->can('odoo.configure');

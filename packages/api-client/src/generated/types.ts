@@ -956,6 +956,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/odoo/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PUT /v1/odoo/purchases — D4/D14 : les demandes d'achat soumises deviennent des bons de commande Odoo */
+        put: operations["odoo.purchases"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/odoo/webhook-token": {
         parameters: {
             query?: never;
@@ -1779,7 +1796,8 @@ export interface paths {
         put?: never;
         /**
          * POST /v1/purchase-requests/{id}/submit — la demande part vers Odoo : au moins une pièce, un
-         *     fournisseur connu d'Odoo quand la liaison est active, et le coût coté toujours respecté
+         *     fournisseur connu d'Odoo quand la liaison est active, un dossier déjà relié à son compte
+         *     analytique quand les demandes partent dans Odoo, et le coût coté toujours respecté
          */
         post: operations["purchaseRequest.submit"];
         delete?: never;
@@ -5213,6 +5231,7 @@ export interface operations {
                         connection: Record<string, never> | null;
                         partners_from_odoo: boolean;
                         shipments_to_odoo: boolean;
+                        purchases_to_odoo: boolean;
                         webhook_configured: boolean;
                         health: Record<string, never>[];
                         dead_letters: Record<string, never>[];
@@ -5310,6 +5329,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         shipments_to_odoo: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            403: components["responses"]["AuthorizationException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "odoo.purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        purchases_to_odoo: boolean;
                     };
                 };
             };
