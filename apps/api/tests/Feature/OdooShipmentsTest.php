@@ -164,6 +164,9 @@ it('ignore les dossiers ouverts avant la mise en service et ne renvoie que ce qu
     Http::fake([
         'saha.odoo.com/json/2/account.analytic.account/search' => Http::response([]),
         'saha.odoo.com/json/2/account.analytic.account/create' => Http::response([601]),
+        // Dossier modifié : le job relit le compte avant d'écrire la différence.
+        'saha.odoo.com/json/2/account.analytic.account/read' => Http::response([['id' => 601, 'x_etape' => 'ouvert']]),
+        'saha.odoo.com/json/2/account.analytic.account/write' => Http::response(true),
     ]);
 
     PushShipmentToOdoo::dispatchSync($ids['tenant'], $old);
@@ -179,6 +182,8 @@ it('ignore les dossiers ouverts avant la mise en service et ne renvoie que ce qu
     DB::table('shipments')->where('id', $new)->update(['status' => 'closure']);
     app(TenantContext::class)->set($ids['tenant']);
     expect(PushShipmentToOdoo::queueChanged($ids['tenant']))->toBe(1);
+    expect(odooCalls('account.analytic.account/write'))->toHaveCount(1)
+        ->and(odooCalls('account.analytic.account/write')[0]['vals'])->toHaveKey('x_etape');
 });
 
 it('numérote le terrestre TER sur sa propre série quand la société le demande', function (): void {
