@@ -37,7 +37,7 @@ function seedCore(): array
         ['creation', ['booking'], []],
         ['booking', ['departure'], ['required_documents' => ['commercial_invoice']]],
         ['departure', ['closure'], []],
-        ['closure', [], ['requires' => ['invoice_issued']]],
+        ['closure', [], ['requires' => ['delivery_confirmed']]],
     ] as $position => [$key, $transitions, $conditions]) {
         DB::table('workflow_steps')->insert(['id' => (string) Str::uuid7(), 'workflow_definition_id' => $ids['workflow'], 'key' => $key, 'label' => ucfirst($key), 'position' => $position + 1, 'transitions' => json_encode($transitions), 'conditions' => json_encode($conditions), 'actions' => '[]', 'created_at' => now(), 'updated_at' => now()]);
     }

@@ -17,8 +17,12 @@ final class ShipmentTranslator
     /** Plan analytique par mode : 5 maritime, 7 aérien, 9 terrestre, 10 divers. entity_config.analytic_plans les remplace. */
     public const PLANS = ['sea_fcl' => 5, 'sea_lcl' => 5, 'air' => 7, 'road' => 9, 'multimodal' => 10];
 
-    /** Étape SILARIS → x_etape ; les autres étapes valent « ouvert », un dossier clos « solde ». entity_config.step_map les remplace. */
-    private const STEPS = ['customs' => 'douane', 'delivery' => 'livre', 'closure' => 'livre'];
+    /**
+     * Étape SILARIS → x_etape ; les autres étapes valent « ouvert ». entity_config.step_map les remplace.
+     * « livré » dans Odoo signifie « clos dans SILARIS, à facturer » (D17) : la livraison et l'étape de
+     * clôture restent « douane » tant que le dossier n'est pas clos, car des frais peuvent encore tomber.
+     */
+    private const STEPS = ['customs' => 'douane', 'delivery' => 'douane', 'closure' => 'douane'];
 
     /** Ordre des étapes Odoo : SILARIS ne fait jamais reculer un dossier (« facture » se pose dans Odoo). */
     public const STAGES = ['ouvert', 'douane', 'livre', 'facture', 'solde'];
@@ -58,7 +62,7 @@ final class ShipmentTranslator
                 ? DB::table('airlines')->whereIn('id', tenantTable('air_waybills')->where('shipment_id', $shipment->id)->select('airline_id'))->value('name')
                 : ($booking?->carrier_id === null ? null : DB::table('carriers')->where('id', $booking->carrier_id)->value('name'))),
             'x_date_arrivee' => ($shipment->ata ?? $shipment->eta)?->format('Y-m-d'),
-            'x_etape' => $shipment->closed_at !== null ? 'solde'
+            'x_etape' => $shipment->closed_at !== null ? 'livre'
                 : (((array) ($config['step_map'] ?? [])) + self::STEPS)[$shipment->status] ?? 'ouvert',
         ];
 

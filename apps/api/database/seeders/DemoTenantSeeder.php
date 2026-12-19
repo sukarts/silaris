@@ -165,7 +165,7 @@ class DemoTenantSeeder extends Seeder
             ['arrival', 'Arrivée', ['customs']],
             ['customs', 'Dédouanement', ['delivery'], ['required_documents' => ['customs']]],
             ['delivery', 'Livraison', ['closure']],
-            ['closure', 'Clôture', [], ['requires' => ['delivery_confirmed', 'invoice_issued']]],
+            ['closure', 'Clôture', [], ['requires' => ['delivery_confirmed']]],
         ];
 
         foreach ($steps as $i => $step) {

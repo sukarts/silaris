@@ -148,3 +148,20 @@ it('accepte une demande sur un dossier repris sans cotation : nature au catalogu
     $this->withToken($token)->postJson("/api/v1/shipments/{$d['shipment']}/purchase-requests", ['supplier_id' => $d['supplier'], 'service_code' => 'ACCONAGE', 'label' => 'Acconage', 'amount' => 1_000])
         ->assertUnprocessable()->assertJsonPath('error_code', 'purchase_requests.line_required');
 });
+
+it('refuse toute demande d achat sur un dossier clos : les opérations terrain sont finies (D17)', function (): void {
+    Storage::fake(config('filesystems.documents_disk', 'local'));
+    $ids = seedCore();
+    $shipment = seedShipmentFor($ids, $ids['client'], 'IMP2025043');
+    $supplier = seedSupplier($ids, 'Abidjan Terminal', 25);
+    $token = tokenFor($ids['user_transit_agent']);
+    $url = "/api/v1/shipments/{$shipment}/purchase-requests";
+    $draft = $this->withToken($token)->postJson($url, ['supplier_id' => $supplier, 'service_code' => 'ACCONAGE', 'label' => 'Acconage', 'amount' => 10_000])->assertCreated()->json();
+    $this->withToken($token)->postJson("/api/v1/purchase-requests/{$draft['id']}/proofs", ['document_id' => uploadProof($ids, $shipment, $token)])->assertOk();
+
+    DB::table('shipments')->where('id', $shipment)->update(['closed_at' => now()]);
+    $this->withToken($token)->postJson($url, ['supplier_id' => $supplier, 'service_code' => 'ACCONAGE', 'label' => 'Surestaries', 'amount' => 10_000])
+        ->assertUnprocessable()->assertJsonPath('error_code', 'shipment.closed');
+    $this->withToken($token)->postJson("/api/v1/purchase-requests/{$draft['id']}/submit")
+        ->assertUnprocessable()->assertJsonPath('error_code', 'shipment.closed');
+});

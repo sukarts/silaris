@@ -16,6 +16,7 @@ use Silaris\Modules\Purchasing\Application\Exception\PurchaseRequestInvalid;
 use Silaris\Modules\Purchasing\Application\Service\QuotedCostGuard;
 use Silaris\Modules\Purchasing\Infrastructure\Persistence\Model\PurchaseRequestModel;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
+use Silaris\Modules\Shipment\Domain\Exception\ShipmentAlreadyClosed;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
 
 /**
@@ -68,6 +69,9 @@ class PurchaseRequestController
     public function store(Request $request, string $shipmentId): JsonResponse
     {
         $shipment = ShipmentModel::findOrFail($shipmentId);
+        if ($shipment->closed_at !== null) {
+            throw ShipmentAlreadyClosed::for((string) $shipment->reference);
+        }
         $data = $this->validatePayload($request);
         $nature = $this->guard->assert($shipmentId, $data['quote_line_id'] ?? null, $data['service_code'] ?? null, (float) $data['amount']);
 
@@ -144,7 +148,10 @@ class PurchaseRequestController
      */
     public function submit(string $purchaseRequestId): JsonResponse
     {
-        $purchaseRequest = $this->draft($purchaseRequestId)->load(['supplier', 'proofs', 'shipment:id,reference']);
+        $purchaseRequest = $this->draft($purchaseRequestId)->load(['supplier', 'proofs', 'shipment:id,reference,closed_at']);
+        if ($purchaseRequest->shipment?->closed_at !== null) {
+            throw ShipmentAlreadyClosed::for((string) $purchaseRequest->shipment->reference);
+        }
         if ($purchaseRequest->proofs->isEmpty()) {
             throw PurchaseRequestInvalid::noProof();
         }

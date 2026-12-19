@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Silaris\Modules\Ocean\Infrastructure\Persistence\Model\BookingModel;
+use Silaris\Modules\Shipment\Domain\Exception\ShipmentAlreadyClosed;
 use Silaris\Modules\Tracking\Application\Service\TrackingSubscriber;
 
 class BookingController
@@ -43,6 +44,12 @@ class BookingController
             'port_cutoff' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
+
+        // Dossier clos : opérations terminées, plus de booking (D17).
+        $shipment = DB::table('shipments')->where('id', $data['shipment_id'])->first(['reference', 'closed_at']);
+        if ($shipment?->closed_at !== null) {
+            throw ShipmentAlreadyClosed::for((string) $shipment->reference);
+        }
 
         $booking = BookingModel::create($data);
 

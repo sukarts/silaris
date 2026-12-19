@@ -11,7 +11,9 @@ use Silaris\Modules\OdooSync\Application\Exception\InvoicingUnavailable;
 use Silaris\Modules\OdooSync\Application\Job\PushShipmentToOdoo;
 use Silaris\Modules\OdooSync\Application\Service\DossierInvoicing;
 use Silaris\Modules\OdooSync\Application\Service\EntityMap;
+use Silaris\Modules\OdooSync\Application\Translator\ShipmentTranslator;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
+use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
 use Silaris\Modules\Shipment\Infrastructure\Persistence\SequenceReferenceGenerator;
 
 /*
@@ -152,6 +154,23 @@ it('met Odoo à jour sans reculer l étape ni réécrire un BL inchangé, et com
             'x_conteneur_ids' => [[0, 0, ['x_name' => 'MSCU1234566', 'x_plomb' => 'SL-77', 'x_type' => '40hc']]],
         ])
         ->and(DB::table('odoo_sync_logs')->where('entity_type', 'shipment')->value('status'))->toBe('success');
+});
+
+it('envoie « livré » à la clôture seulement — clos dans SILARIS, à facturer (D17)', function (): void {
+    $ids = seedCore();
+    DB::table('parties')->where('id', $ids['client'])->update(['odoo_id' => 97]);
+    $shipmentId = seedShipmentFor($ids, $ids['client'], 'IMP2027009');
+    app(TenantContext::class)->set($ids['tenant']);
+    $stage = fn (): string => app(ShipmentTranslator::class)
+        ->toOdoo(ShipmentModel::findOrFail($shipmentId), [])['vals']['x_etape'];
+
+    // Livré ou à l'étape de clôture, des frais peuvent encore tomber : Odoo reste à « douane ».
+    foreach (['customs' => 'douane', 'delivery' => 'douane', 'closure' => 'douane'] as $status => $expected) {
+        DB::table('shipments')->where('id', $shipmentId)->update(['status' => $status]);
+        expect($stage())->toBe($expected);
+    }
+    DB::table('shipments')->where('id', $shipmentId)->update(['closed_at' => now()]);
+    expect($stage())->toBe('livre');
 });
 
 it('ignore les dossiers ouverts avant la mise en service et ne renvoie que ce qui a changé', function (): void {
