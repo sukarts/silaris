@@ -58,3 +58,23 @@ it('applique le RBAC : comptable sans création, chauffeur sans lecture CRM', fu
     freshAuth();
     $this->withoutToken()->getJson('/api/v1/shipments')->assertUnauthorized();
 });
+
+it('clôture un dossier livré, le sort des ouverts et le retrouve parmi les clos', function (): void {
+    $ids = seedCore();
+    seedShipmentFor($ids, $ids['client'], 'IMP2026010');
+    $delivered = seedShipmentFor($ids, $ids['client'], 'IMP2026011');
+    DB::table('shipments')->where('id', $delivered)->update(['ata' => now()]);
+    $token = tokenFor($ids['user_admin']);
+
+    $this->withToken($token)->postJson("/api/v1/shipments/{$delivered}/close")->assertOk();
+    expect(DB::table('shipments')->where('id', $delivered)->value('closed_at'))->not->toBeNull();
+
+    $references = function (string $queryString) use ($token) {
+        freshAuth();
+
+        return collect($this->withToken($token)->getJson('/api/v1/shipments'.$queryString)->assertOk()->json('data'))->pluck('reference');
+    };
+    expect($references(''))->toContain('IMP2026010')->not->toContain('IMP2026011');
+    expect($references('?filter[closed]=1&sort=-closed_at'))->toContain('IMP2026011')->not->toContain('IMP2026010');
+    expect($references('?filter[open]=0'))->toContain('IMP2026010', 'IMP2026011');
+});

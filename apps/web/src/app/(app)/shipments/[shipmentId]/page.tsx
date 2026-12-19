@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { use, useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
-import { Field, buttonPrimary, inputClass } from "@/components/Field";
+import { Field, buttonPrimary, buttonSecondary, inputClass } from "@/components/Field";
 import { StatusPill } from "@/components/StatusPill";
 import { WorkflowStepper } from "@/components/WorkflowStepper";
 import { PurchaseRequestsCard } from "@/components/PurchaseRequestsCard";
@@ -112,6 +112,7 @@ export default function ShipmentDetailPage({ params }: { params: Promise<{ shipm
   const queryClient = useQueryClient();
   const canAdvance = useCan("shipments.advance");
   const canUpdate = useCan("shipments.update");
+  const canClose = useCan("shipments.close");
   const canReadPurchases = useCan("purchase_requests.read");
   const [error, setError] = useState<string | null>(null);
   const [refreshInfo, setRefreshInfo] = useState<string | null>(null);
@@ -231,6 +232,20 @@ export default function ShipmentDetailPage({ params }: { params: Promise<{ shipm
     onError: (problem) => setError(problemMessage(problem)),
   });
 
+  // Clôture : le serveur juge les conditions (livraison confirmée, facturation) et dit ce qui manque.
+  const close = useMutation({
+    mutationFn: async () => {
+      const { error: problem } = await rawApi.POST(`/v1/shipments/${shipmentId}/close`);
+      if (problem) throw problem;
+    },
+    onSuccess: () => {
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: ["shipment", shipmentId] });
+      queryClient.invalidateQueries({ queryKey: ["shipments"] });
+    },
+    onError: (problem) => setError(problemMessage(problem)),
+  });
+
   if (!data) return <p className="text-sm text-ink-3">Chargement…</p>;
 
   const shipment = data.data;
@@ -254,11 +269,12 @@ export default function ShipmentDetailPage({ params }: { params: Promise<{ shipm
           <p className="text-[13px] text-ink-3">
             {shipment.client?.name} · {shipment.direction === "import" ? "Import" : "Export"} · {shipment.incoterm_code} ·{" "}
             <span className="mono">{shipment.origin_locode} → {shipment.destination_locode}</span>
+            {shipment.closed_at && <> · Clos le {formatDate(shipment.closed_at)}</>}
           </p>
         </div>
-        {canAdvance && !shipment.closed_at && data.workflow.allowed_transitions.length > 0 && (
+        {!shipment.closed_at && (canAdvance || canClose) && (
           <div className="ml-auto flex gap-2">
-            {data.workflow.allowed_transitions.map((transition) => (
+            {canAdvance && data.workflow.allowed_transitions.map((transition) => (
               <button
                 key={transition}
                 onClick={() => advance.mutate(transition)}
@@ -268,6 +284,16 @@ export default function ShipmentDetailPage({ params }: { params: Promise<{ shipm
                 → {stepLabel(transition)}
               </button>
             ))}
+            {canClose && (
+              <button
+                type="button"
+                onClick={() => window.confirm(`Clôturer le dossier ${shipment.reference} ? Il quittera la liste des dossiers ouverts.`) && close.mutate()}
+                disabled={close.isPending}
+                className={buttonSecondary}
+              >
+                Clôturer
+              </button>
+            )}
           </div>
         )}
       </div>

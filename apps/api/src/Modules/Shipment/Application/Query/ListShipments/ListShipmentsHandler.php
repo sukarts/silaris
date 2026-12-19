@@ -45,7 +45,11 @@ final readonly class ListShipmentsHandler
         if (($f['delayed'] ?? false) === true) {
             $q->where('is_delayed', true);
         }
-        if (($f['open'] ?? true) === true) {
+        // Ouverts par défaut ; filter[closed]=1 → les clos seuls ; filter[open]=0 → tous.
+        // Les booléens arrivent en texte dans la query string (« 1 », « false »), d'où filter_var.
+        if (filter_var($f['closed'] ?? false, FILTER_VALIDATE_BOOL)) {
+            $q->whereNotNull('closed_at');
+        } elseif (filter_var($f['open'] ?? true, FILTER_VALIDATE_BOOL)) {
             $q->whereNull('closed_at');
         }
         if (isset($f['search'])) {
@@ -56,7 +60,7 @@ final readonly class ListShipmentsHandler
 
         $direction = str_starts_with($query->sort, '-') ? 'desc' : 'asc';
         $column = ltrim($query->sort, '-');
-        if (! in_array($column, ['eta', 'etd', 'reference'], true)) {
+        if (! in_array($column, ['eta', 'etd', 'reference', 'closed_at'], true)) {
             $column = 'eta';
         }
 

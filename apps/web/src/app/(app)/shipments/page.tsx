@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 import { useCan } from "@/stores/auth";
 import { buttonPrimary } from "@/components/Field";
 import { rawApi } from "@/lib/api";
@@ -21,7 +22,16 @@ interface ListedShipment {
   eta: string | null;
   is_delayed: boolean;
   missing_documents: number;
+  closed_at: string | null;
 }
+
+/** Ouverts par défaut ; les clos se trient par date de clôture, les plus récents d'abord. */
+const VIEWS = {
+  open: { label: "Ouverts", noun: "dossiers ouverts", query: { sort: "-eta" } },
+  closed: { label: "Clos", noun: "dossiers clos", query: { "filter[closed]": true, sort: "-closed_at" } },
+  all: { label: "Tous", noun: "dossiers", query: { "filter[open]": false, sort: "-eta" } },
+} as const;
+type View = keyof typeof VIEWS;
 
 const MODE_LABEL: Record<string, string> = {
   sea_fcl: "🚢 FCL",
@@ -33,11 +43,13 @@ const MODE_LABEL: Record<string, string> = {
 
 export default function ShipmentsPage() {
   const canCreate = useCan("shipments.create");
+  const [view, setView] = useState<View>("open");
   const { data, isLoading } = useQuery({
-    queryKey: ["shipments", "list"],
+    queryKey: ["shipments", "list", view],
+    placeholderData: (previous) => previous,
     queryFn: async () => {
       const { data: response } = await rawApi.GET("/v1/shipments", {
-        params: { query: { per_page: 50, sort: "-eta" } },
+        params: { query: { per_page: 50, ...VIEWS[view].query } },
       });
       return response as { data: ListedShipment[] };
     },
@@ -45,13 +57,21 @@ export default function ShipmentsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start">
+      <div className="flex flex-wrap items-start gap-3">
         <div>
           <h1 className="text-xl font-bold">Dossiers</h1>
-          <p className="text-[13px] text-ink-3">{data?.data.length ?? "…"} dossiers ouverts</p>
+          <p className="text-[13px] text-ink-3">{data?.data.length ?? "…"} {VIEWS[view].noun}</p>
+        </div>
+        <div role="tablist" aria-label="Dossiers ouverts ou clos" className="ml-auto flex rounded-lg border border-line bg-surface p-0.5 text-xs">
+          {(Object.keys(VIEWS) as View[]).map((key) => (
+            <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setView(key)}
+              className={`rounded-md px-3 py-1 font-semibold ${view === key ? "bg-sea text-white" : "text-ink-2 hover:bg-paper"}`}>
+              {VIEWS[key].label}
+            </button>
+          ))}
         </div>
         {canCreate && (
-          <Link href="/shipments/new" className={`ml-auto ${buttonPrimary}`}>
+          <Link href="/shipments/new" className={buttonPrimary}>
             + Nouveau dossier
           </Link>
         )}
@@ -87,7 +107,12 @@ export default function ShipmentsPage() {
                   {shipment.origin_locode} → {shipment.destination_locode}
                 </td>
                 <td className="px-3 py-2.5">
-                  {shipment.is_delayed ? <StatusPill status="delay" /> : <StatusPill status={shipment.status} />}
+                  {shipment.closed_at ? (
+                    <>
+                      <StatusPill status="closure" />
+                      <span className="ml-1.5 text-[11px] text-ink-3">le {new Date(shipment.closed_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+                    </>
+                  ) : shipment.is_delayed ? <StatusPill status="delay" /> : <StatusPill status={shipment.status} />}
                 </td>
                 <td className="mono px-3 py-2.5">
                   {shipment.eta ? new Date(shipment.eta).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "—"}

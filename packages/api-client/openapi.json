@@ -10321,6 +10321,13 @@
                         }
                     },
                     {
+                        "name": "filter[closed]",
+                        "in": "query",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
                         "name": "filter[search]",
                         "in": "query",
                         "schema": {
@@ -10339,7 +10346,9 @@
                                 "etd",
                                 "-etd",
                                 "reference",
-                                "-reference"
+                                "-reference",
+                                "closed_at",
+                                "-closed_at"
                             ]
                         }
                     },
