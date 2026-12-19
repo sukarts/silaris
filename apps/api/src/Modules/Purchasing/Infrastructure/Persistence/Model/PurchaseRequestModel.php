@@ -18,7 +18,8 @@ use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
  * Demande d'achat d'un dossier (étape 29, D14) : l'agent demande, Odoo valide.
  *
  * @property string $shipment_id
- * @property string $quote_line_id
+ * @property string|null $quote_line_id
+ * @property string|null $service_code
  * @property string $status
  * @property string $amount
  * @property PartyModel|null $supplier

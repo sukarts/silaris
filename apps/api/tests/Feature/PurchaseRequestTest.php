@@ -116,3 +116,34 @@ it('n accepte qu un PDF du dossier comme pièce et un fournisseur connu d Odoo q
     ])->assertCreated()->json('id');
     $this->withToken($token)->deleteJson("/api/v1/purchase-requests/{$draft}")->assertNoContent();
 });
+
+it('accepte une demande sur un dossier repris sans cotation : nature au catalogue, montant libre, même circuit', function (): void {
+    Storage::fake(config('filesystems.documents_disk', 'local'));
+    $ids = seedCore();
+    $shipment = seedShipmentFor($ids, $ids['client'], 'IMP2025042'); // repris d'Odoo : pas de cotation SILARIS
+    $supplier = seedSupplier($ids, 'Abidjan Terminal', 25);
+    $token = tokenFor($ids['user_transit_agent']);
+    $url = "/api/v1/shipments/{$shipment}/purchase-requests";
+
+    // Ni ligne cotée ni nature : refus ; nature inconnue du catalogue : refus.
+    $this->withToken($token)->postJson($url, ['supplier_id' => $supplier, 'label' => 'Acconage', 'amount' => 120_000])
+        ->assertUnprocessable()->assertJsonValidationErrors(['quote_line_id', 'service_code']);
+    $this->withToken($token)->postJson($url, ['supplier_id' => $supplier, 'service_code' => 'INCONNU', 'label' => 'Acconage', 'amount' => 120_000])
+        ->assertUnprocessable()->assertJsonValidationErrors('service_code');
+
+    // Nature au catalogue, montant libre (aucun plafond), devise de la société.
+    $request = $this->withToken($token)->postJson($url, ['supplier_id' => $supplier, 'service_code' => 'ACCONAGE', 'label' => 'Acconage conteneur 40 pieds', 'amount' => 2_500_000])
+        ->assertCreated()->assertJsonPath('service_code', 'ACCONAGE')->assertJsonPath('quote_line_id', null)->assertJsonPath('currency_code', 'XOF')->json();
+    $this->withToken($token)->getJson($url)->assertOk()
+        ->assertJsonPath('quote', null)->assertJsonCount(0, 'quote_lines')->assertJsonPath('data.0.service_code', 'ACCONAGE');
+
+    // Mêmes pièces, même soumission.
+    $documentId = uploadProof($ids, $shipment, $token);
+    $this->withToken($token)->postJson("/api/v1/purchase-requests/{$request['id']}/proofs", ['document_id' => $documentId])->assertOk();
+    $this->withToken($token)->postJson("/api/v1/purchase-requests/{$request['id']}/submit")->assertOk()->assertJsonPath('status', 'submitted');
+
+    // Un dossier coté, lui, n'accepte pas de nature hors cotation : un frais imprévu passe par un avenant.
+    $d = seedDossierWithQuotedLines($ids);
+    $this->withToken($token)->postJson("/api/v1/shipments/{$d['shipment']}/purchase-requests", ['supplier_id' => $d['supplier'], 'service_code' => 'ACCONAGE', 'label' => 'Acconage', 'amount' => 1_000])
+        ->assertUnprocessable()->assertJsonPath('error_code', 'purchase_requests.line_required');
+});
