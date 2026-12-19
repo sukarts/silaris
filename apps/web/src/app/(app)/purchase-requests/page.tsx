@@ -22,6 +22,8 @@ export default function PurchaseRequestsPage() {
   const [open, setOpen] = useState(false);
   const [dossierSearch, setDossierSearch] = useState("");
   const deferredSearch = useDeferredValue(dossierSearch.trim());
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerIndex, setPickerIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const catalog = useServiceCatalog();
 
@@ -48,6 +50,12 @@ export default function PurchaseRequestsPage() {
   });
   // Dérivé du texte saisi et des résultats : une référence complète sélectionne le dossier, même si les résultats arrivent après la frappe.
   const dossierId = (shipments ?? []).find((s) => s.reference.toLowerCase() === dossierSearch.trim().toLowerCase())?.id ?? "";
+  // Suggestions pendant la frappe : les résultats serveur déjà reçus, filtrés tout de suite côté client sur la référence ou le client.
+  const needle = dossierSearch.trim().toLowerCase();
+  const suggestions = (shipments ?? [])
+    .filter((s) => needle === "" || s.reference.toLowerCase().includes(needle) || (s.client?.name ?? "").toLowerCase().includes(needle))
+    .slice(0, 10);
+  const pickDossier = (reference: string) => { setDossierSearch(reference); setPickerOpen(false); };
   const { data: dossier } = useQuery({
     queryKey: ["purchase-requests", dossierId],
     enabled: dossierId !== "",
@@ -87,11 +95,32 @@ export default function PurchaseRequestsPage() {
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-sm">
           <div>
             <label className="text-[10px] uppercase tracking-wider text-ink-3">Dossier</label>
-            <input list="dossier-picker" value={dossierSearch} onChange={(e) => setDossierSearch(e.target.value)} placeholder="Référence ou client…"
-              autoComplete="off" className={`${inputClass} mono mt-1 max-w-sm`} />
-            <datalist id="dossier-picker">
-              {(shipments ?? []).map((s) => <option key={s.id} value={s.reference}>{s.client?.name ?? ""}</option>)}
-            </datalist>
+            <div className="relative mt-1 max-w-sm">
+              <input value={dossierSearch} placeholder="Référence ou client…" autoComplete="off" className={`${inputClass} mono`}
+                onChange={(e) => { setDossierSearch(e.target.value); setPickerOpen(true); setPickerIndex(0); }}
+                onFocus={() => setPickerOpen(true)}
+                onBlur={() => setPickerOpen(false)}
+                onKeyDown={(e) => {
+                  if (!pickerOpen) return;
+                  if (e.key === "ArrowDown") { e.preventDefault(); setPickerIndex((i) => Math.min(i + 1, suggestions.length - 1)); }
+                  if (e.key === "ArrowUp") { e.preventDefault(); setPickerIndex((i) => Math.max(i - 1, 0)); }
+                  if (e.key === "Enter" && suggestions[pickerIndex]) { e.preventDefault(); pickDossier(suggestions[pickerIndex].reference); }
+                  if (e.key === "Escape") setPickerOpen(false);
+                }} />
+              {pickerOpen && dossierId === "" && suggestions.length > 0 && (
+                <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg">
+                  {suggestions.map((s, index) => (
+                    <li key={s.id}>
+                      <button type="button" onMouseDown={(e) => { e.preventDefault(); pickDossier(s.reference); }}
+                        className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-[13px] ${index === pickerIndex ? "bg-sea/10" : "hover:bg-paper"}`}>
+                        <span className="mono font-semibold text-sea">{s.reference}</span>
+                        <span className="truncate text-ink-2">{s.client?.name ?? ""}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
           {dossierId && dossier
             ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} quoted={dossier.quote !== null} onSaved={() => { setOpen(false); setDossierSearch(""); invalidate(); }} />
