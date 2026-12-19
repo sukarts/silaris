@@ -598,6 +598,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** GET /v1/dashboard?months=6 — volumes sur 3, 6, 12 ou 24 mois (6 par défaut) */
         get: operations["dashboard.show"];
         put?: never;
         post?: never;
@@ -4513,7 +4514,9 @@ export interface operations {
     };
     "dashboard.show": {
         parameters: {
-            query?: never;
+            query?: {
+                months?: "3" | "6" | "12" | "24";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4528,8 +4531,10 @@ export interface operations {
                     "application/json": {
                         kpis: {
                             active_shipments: number;
+                            /** @description Le terrestre (mode route, référence TER) se compte à part, quel que soit son sens. */
                             import: number;
                             export: number;
+                            road: number;
                             containers_active: number;
                             delays: number;
                             missing_documents: number;
@@ -4538,6 +4543,7 @@ export interface operations {
                             month: string;
                             import: number;
                             export: number;
+                            road: number;
                         }[];
                         alerts: unknown[];
                         recent_shipments: Record<string, never>[];
@@ -4547,6 +4553,7 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             403: components["responses"]["AuthorizationException"];
+            422: components["responses"]["ValidationException"];
         };
     };
     "demurrage.index": {

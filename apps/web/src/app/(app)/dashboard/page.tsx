@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 import { rawApi } from "@/lib/api";
 import { StatusPill } from "@/components/StatusPill";
 import { useAuth } from "@/stores/auth";
@@ -11,11 +12,12 @@ interface DashboardPayload {
     active_shipments: number;
     import: number;
     export: number;
+    road: number;
     containers_active: number;
     delays: number;
     missing_documents: number;
   };
-  volumes: { month: string; import: number; export: number }[];
+  volumes: { month: string; import: number; export: number; road: number }[];
   alerts: { severity: "critical" | "warning" | "info"; title: string; context: string; shipment_id: string }[];
   recent_shipments: {
     id: string;
@@ -40,23 +42,33 @@ const MODE_LABEL: Record<string, string> = {
 };
 
 const MONTH_LABEL = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
+const PERIODS = [6, 12, 24];
+
+/** Au-delà de 12 mois, un libellé par trimestre ; janvier porte l'année. */
+function monthLabel(month: string, dense: boolean): string {
+  const index = Number(month.slice(5)) - 1;
+  if (dense && index % 3 !== 0) return "";
+  return index === 0 ? `${MONTH_LABEL[0]} ${month.slice(2, 4)}` : (MONTH_LABEL[index] ?? "");
+}
 
 export default function DashboardPage() {
   const user = useAuth((state) => state.user);
+  const [months, setMonths] = useState(6);
   const { data, isLoading } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: ["dashboard", months],
     refetchInterval: 60_000,
+    placeholderData: (previous) => previous,
     queryFn: async () => {
-      const { data: response } = await rawApi.GET("/v1/dashboard");
+      const { data: response } = await rawApi.GET("/v1/dashboard", { params: { query: { months } } });
       return response as DashboardPayload;
     },
   });
 
   const kpis = data?.kpis;
-  const maxVolume = Math.max(1, ...(data?.volumes.map((v) => v.import + v.export) ?? [1]));
+  const maxVolume = Math.max(1, ...(data?.volumes.map((v) => v.import + v.export + v.road) ?? [1]));
 
   const cards = [
-    { label: "Dossiers actifs", value: kpis?.active_shipments, sub: `${kpis?.import ?? 0} import · ${kpis?.export ?? 0} export`, tone: "" },
+    { label: "Dossiers actifs", value: kpis?.active_shipments, sub: `${kpis?.import ?? 0} import · ${kpis?.export ?? 0} export · ${kpis?.road ?? 0} terrestre`, tone: "" },
     { label: "Conteneurs actifs", value: kpis?.containers_active, sub: "affectations en cours", tone: "" },
     { label: "Retards détectés", value: kpis?.delays, sub: "vs ETA initiale", tone: kpis?.delays ? "text-crit" : "" },
     { label: "Docs manquants", value: kpis?.missing_documents, sub: "dossiers ouverts", tone: kpis?.missing_documents ? "text-warn" : "" },
@@ -85,13 +97,16 @@ export default function DashboardPage() {
         {/* Volumes */}
         <div className="rounded-xl border border-line bg-surface shadow-sm">
           <div className="flex items-center border-b border-line px-4 py-3">
-            <h2 className="text-[13px] font-bold">Volumes import / export — 6 derniers mois</h2>
+            <h2 className="text-[13px] font-bold">Volumes import / export / terrestre</h2>
+            <select value={months} onChange={(e) => setMonths(Number(e.target.value))} aria-label="Période des volumes"
+              className="ml-auto rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink-2">
+              {PERIODS.map((p) => <option key={p} value={p}>{p} derniers mois</option>)}
+            </select>
           </div>
           <div className="p-4">
             <div className="flex h-40 items-end gap-3" role="img" aria-label="Histogramme des volumes par mois">
               {data?.volumes.map((volume) => {
-                const total = volume.import + volume.export;
-                const monthIndex = Number(volume.month.slice(5)) - 1;
+                const total = volume.import + volume.export + volume.road;
                 return (
                   <div key={volume.month} className="flex h-full flex-1 flex-col justify-end gap-0.5">
                     {volume.import > 0 && (
@@ -100,8 +115,11 @@ export default function DashboardPage() {
                     {volume.export > 0 && (
                       <div className={`bg-sea ${volume.import === 0 ? "rounded-t-sm" : ""}`} style={{ height: `${(volume.export / maxVolume) * 100}%` }} title={`Export: ${volume.export}`} />
                     )}
+                    {volume.road > 0 && (
+                      <div className={`bg-ok ${volume.import === 0 && volume.export === 0 ? "rounded-t-sm" : ""}`} style={{ height: `${(volume.road / maxVolume) * 100}%` }} title={`Terrestre: ${volume.road}`} />
+                    )}
                     {total === 0 && <div className="h-px bg-line" />}
-                    <span className="pt-1 text-center text-[10px] text-ink-3">{MONTH_LABEL[monthIndex]}</span>
+                    <span className="h-4 whitespace-nowrap pt-1 text-center text-[10px] text-ink-3">{monthLabel(volume.month, months > 12)}</span>
                   </div>
                 );
               })}
@@ -109,6 +127,7 @@ export default function DashboardPage() {
             <div className="flex gap-4 pt-3 text-[11px] text-ink-2">
               <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-accent" /> Import</span>
               <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-sea" /> Export</span>
+              <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-ok" /> Terrestre</span>
             </div>
           </div>
         </div>

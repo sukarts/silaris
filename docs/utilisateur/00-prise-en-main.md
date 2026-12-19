@@ -13,7 +13,7 @@ Profil → Sécurité → Activer la 2FA → scannez le QR code → saisissez le
 ## S'orienter
 - **Barre latérale** : sections selon vos droits — Opérations (Dossiers, Bookings, Conteneurs, Aérien, Routier), Commercial (CRM, Cotations, Demandes d'achat), Ressources (Documents, Administration). Un élément absent = droit non attribué (voir votre administrateur).
 - **Recherche globale** (en haut) : référence dossier, n° BL/AWB, conteneur, client.
-- **Tableau de bord** : indicateurs temps réel (dossiers actifs, conteneurs, retards, documents manquants, CA du mois), volumes 6 mois, alertes (surestaries, cut-offs sous 48 h, retards), dossiers récents. Rafraîchi automatiquement chaque minute.
+- **Tableau de bord** : indicateurs temps réel (dossiers actifs, conteneurs, retards, documents manquants), volumes import / export / terrestre par mois (6, 12 ou 24 mois au choix), alertes (surestaries, cut-offs sous 48 h, retards), dossiers récents. Rafraîchi automatiquement chaque minute.
 
 ## Lire les statuts
 | Pastille | Sens |
