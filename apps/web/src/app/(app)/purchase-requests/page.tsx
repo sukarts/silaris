@@ -6,7 +6,7 @@ import { useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
 import { DossierPicker } from "@/components/DossierPicker";
 import { buttonPrimary, inputClass } from "@/components/Field";
-import { PR_STATUS, PurchaseRequestForm, money, natureOf, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { PR_STATUS, PurchaseRequestForm, money, natureOf, requestedBy, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
 import { useServiceCatalog } from "@/components/ServiceCatalog";
 import { useCan } from "@/stores/auth";
 
@@ -125,6 +125,7 @@ export default function PurchaseRequestsPage() {
                   <td className="px-4 py-2.5">
                     {r.label}
                     {nature && <span className="ml-1.5 text-[11px] text-ink-3">· {nature}</span>}
+                    <div className="text-[11px] text-ink-3">{requestedBy(r)}</div>
                   </td>
                   <td className="px-4 py-2.5 text-ink-2">{r.supplier?.name ?? "—"}</td>
                   <td className="mono px-4 py-2.5 text-right font-semibold">{money(Number(r.amount), r.currency_code)}</td>

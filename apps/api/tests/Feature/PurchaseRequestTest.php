@@ -24,7 +24,8 @@ it('ouvre un brouillon sur une ligne cotée, exige une pièce PDF pour le soumet
 
     $request = $this->withToken($token)->postJson("/api/v1/shipments/{$d['shipment']}/purchase-requests", [
         'supplier_id' => $d['supplier'], 'quote_line_id' => $d['acconage'], 'label' => 'Acconage conteneur', 'amount' => 300_000,
-    ])->assertCreated()->assertJsonPath('status', 'draft')->assertJsonPath('currency_code', 'XOF')->json();
+    ])->assertCreated()->assertJsonPath('status', 'draft')->assertJsonPath('currency_code', 'XOF')
+        ->assertJsonPath('requester.id', $ids['user_transit_agent'])->json();
 
     // Un brouillon ne consomme rien.
     $this->withToken($token)->getJson("/api/v1/shipments/{$d['shipment']}/purchase-requests")->assertOk()

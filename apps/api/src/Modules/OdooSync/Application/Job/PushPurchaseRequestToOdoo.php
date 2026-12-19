@@ -87,7 +87,7 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
         $start = hrtime(true);
 
         try {
-            $request = PurchaseRequestModel::with(['supplier:id,name,odoo_id', 'shipment:id,reference', 'quoteLine:id,service_code', 'proofs.versions'])->findOrFail($this->purchaseRequestId);
+            $request = PurchaseRequestModel::with(['supplier:id,name,odoo_id', 'shipment:id,reference,branch_id', 'quoteLine:id,service_code', 'proofs.versions', 'requester:id,first_name,last_name'])->findOrFail($this->purchaseRequestId);
             if ($request->status === 'draft' || $request->status === 'refused') {
                 return;
             }
@@ -150,10 +150,16 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
             ?? $products->firstWhere('default_code', $fallback)['id']
             ?? throw new OdooRequestFailed("Article « {$fallback} » absent d'Odoo : installez le module saha_achats.");
 
+        // Qui a demandé, et quand (heure du tenant) : visible en tête de la note du bon de commande.
+        $by = $request->requester;
+        $timezone = (string) (DB::table('branches')->where('id', $request->shipment?->branch_id)->value('timezone') ?: config('app.timezone'));
+        $at = ($request->submitted_at ?? $request->created_at)->copy()->setTimezone($timezone);
+        $header = 'Demande SILARIS'.($by === null ? '' : " de {$by->first_name} {$by->last_name}").", le {$at->format('d/m/Y')} à {$at->format('H:i')}";
+
         return [
             'partner_id' => (int) $supplierId,
             'origin' => $reference,
-            'note' => $request->note !== null ? e((string) $request->note) : false,
+            'note' => '<p>'.e($header).'</p>'.($request->note !== null ? '<p>'.e((string) $request->note).'</p>' : ''),
             'order_line' => [[0, 0, [
                 'product_id' => (int) $productId,
                 'name' => "{$reference} — {$request->label}",
