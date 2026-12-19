@@ -31,7 +31,8 @@ final class StandardWorkflowInstaller
         ['arrival', 'Arrivée', ['customs']],
         ['customs', 'Dédouanement', ['delivery'], ['required_documents' => ['customs']]],
         ['delivery', 'Livraison', ['closure']],
-        ['closure', 'Clôture', [], ['requires' => ['delivery_confirmed', 'invoice_issued']]],
+        // La clôture dit « opérations terrain finies » ; la facture vient après, dans Odoo (D17).
+        ['closure', 'Clôture', [], ['requires' => ['delivery_confirmed']]],
     ];
 
     /**

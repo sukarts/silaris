@@ -80,4 +80,10 @@ it('refuse un avenant sur une cotation non acceptée ou sans dossier', function 
 
     $orphan = seedAcceptedQuote($ids);
     postAmendment($director, $orphan, $line)->assertStatus(422)->assertJsonPath('error_code', 'quotes.amendment_parent_without_shipment');
+
+    // Dossier clos : opérations terrain finies, plus de frais imprévu (D17).
+    $closed = seedDossierWithQuotedLines($ids);
+    DB::table('shipments')->where('id', $closed['shipment'])->update(['closed_at' => now()]);
+    $parent = (string) DB::table('shipments')->where('id', $closed['shipment'])->value('quote_id');
+    postAmendment($director, $parent, $line)->assertStatus(422)->assertJsonPath('error_code', 'shipment.closed');
 });

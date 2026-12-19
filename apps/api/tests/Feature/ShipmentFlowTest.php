@@ -77,4 +77,11 @@ it('clôture un dossier livré, le sort des ouverts et le retrouve parmi les clo
     expect($references(''))->toContain('IMP2026010')->not->toContain('IMP2026011');
     expect($references('?filter[closed]=1&sort=-closed_at'))->toContain('IMP2026011')->not->toContain('IMP2026010');
     expect($references('?filter[open]=0'))->toContain('IMP2026010', 'IMP2026011');
+
+    // Clos = opérations terrain finies (D17) : plus de booking sur le dossier.
+    $carrierId = (string) Str::uuid7();
+    DB::table('carriers')->insert(['id' => $carrierId, 'scac' => 'MSCX', 'name' => 'MSC', 'created_at' => now(), 'updated_at' => now()]);
+    freshAuth();
+    $this->withToken($token)->postJson('/api/v1/bookings', ['shipment_id' => $delivered, 'carrier_id' => $carrierId])
+        ->assertUnprocessable()->assertJsonPath('error_code', 'shipment.closed');
 });

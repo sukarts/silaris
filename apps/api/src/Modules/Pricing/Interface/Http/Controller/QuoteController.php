@@ -20,6 +20,7 @@ use Silaris\Modules\Pricing\Infrastructure\Persistence\Model\QuoteModel;
 use Silaris\Modules\Shared\Application\Bus\CommandBus;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
 use Silaris\Modules\Shipment\Application\Command\CreateShipment\CreateShipmentCommand;
+use Silaris\Modules\Shipment\Domain\Exception\ShipmentAlreadyClosed;
 use Silaris\Modules\Tenancy\Application\Service\BrandingResolver;
 use Silaris\Modules\Tenancy\Infrastructure\Persistence\Model\CompanyModel;
 use Symfony\Component\HttpFoundation\Response;
@@ -158,14 +159,18 @@ class QuoteController
         if ($parent->status !== 'accepted') {
             throw QuoteAmendmentRefused::parentNotAccepted((string) $parent->number);
         }
-        $shipmentId = DB::table('shipments')->where('quote_id', $parent->id)->value('id');
-        if ($shipmentId === null) {
+        $shipment = DB::table('shipments')->where('quote_id', $parent->id)->first(['id', 'reference', 'closed_at']);
+        if ($shipment === null) {
             throw QuoteAmendmentRefused::parentWithoutShipment((string) $parent->number);
+        }
+        // Dossier clos : opérations finies, plus de frais imprévu possible (D17).
+        if ($shipment->closed_at !== null) {
+            throw ShipmentAlreadyClosed::for((string) $shipment->reference);
         }
 
         return [
             'parent_quote_id' => $parent->id,
-            'shipment_id' => (string) $shipmentId,
+            'shipment_id' => (string) $shipment->id,
             'company_id' => $parent->company_id,
             'party_id' => $parent->party_id,
             'owner_id' => Auth::id() ?? $parent->owner_id,
