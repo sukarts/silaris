@@ -38,6 +38,16 @@ export interface PurchaseRequest {
   quote_line: { id: string; service_code: string; description: string } | null;
   service_code: string | null;
   proofs: { id: string; title: string }[];
+  requester: { id: string; first_name: string; last_name: string } | null;
+  submitted_at: string | null;
+  created_at: string;
+}
+
+/** « Demandée par Awa Koné le 19/12/2026 à 14:32 » ; un brouillon dit « Préparée ». */
+export function requestedBy(r: PurchaseRequest): string {
+  const at = new Date(r.submitted_at ?? r.created_at);
+  const who = r.requester ? `${r.requester.first_name} ${r.requester.last_name}` : "—";
+  return `${r.submitted_at ? "Demandée" : "Préparée"} par ${who} le ${at.toLocaleDateString("fr-FR")} à ${at.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 export const PR_STATUS: Record<string, [string, string]> = {

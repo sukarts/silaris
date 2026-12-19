@@ -25,7 +25,7 @@ use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
  */
 class PurchaseRequestController
 {
-    private const WITH = ['supplier:id,code,name,odoo_id', 'shipment:id,reference', 'quoteLine:id,service_code,description', 'proofs:id,title,type'];
+    private const WITH = ['supplier:id,code,name,odoo_id', 'shipment:id,reference', 'quoteLine:id,service_code,description', 'proofs:id,title,type', 'requester:id,first_name,last_name'];
 
     public function __construct(
         private readonly QuotedCostGuard $guard,

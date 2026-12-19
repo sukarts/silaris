@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Silaris\Modules\Crm\Infrastructure\Persistence\Model\PartyModel;
 use Silaris\Modules\Documents\Infrastructure\Persistence\Model\DocumentModel;
+use Silaris\Modules\Identity\Infrastructure\Persistence\Model\UserModel;
 use Silaris\Modules\Pricing\Infrastructure\Persistence\Model\QuoteLineModel;
 use Silaris\Modules\Shared\Infrastructure\Persistence\BaseModel;
 use Silaris\Modules\Shared\Infrastructure\Persistence\Concerns\BelongsToTenant;
@@ -25,6 +26,7 @@ use Silaris\Modules\Shipment\Infrastructure\Persistence\Model\ShipmentModel;
  * @property PartyModel|null $supplier
  * @property ShipmentModel|null $shipment
  * @property QuoteLineModel|null $quoteLine
+ * @property UserModel|null $requester
  * @property Collection<int, DocumentModel> $proofs
  */
 class PurchaseRequestModel extends BaseModel
@@ -56,6 +58,12 @@ class PurchaseRequestModel extends BaseModel
     public function quoteLine(): BelongsTo
     {
         return $this->belongsTo(QuoteLineModel::class, 'quote_line_id');
+    }
+
+    /** L'agent qui a fait la demande (created_by) : son nom figure sur la demande et sur le bon de commande Odoo. */
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(UserModel::class, 'created_by');
     }
 
     /** Pièces justificatives : des documents PDF du dossier. */

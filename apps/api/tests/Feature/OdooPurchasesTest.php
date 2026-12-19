@@ -99,7 +99,10 @@ it('soumettre crée le bon de commande Odoo avec ses pièces, puis son état et 
     $created = odooBodies('purchase.order/create');
     expect($created)->toHaveCount(1);
     $vals = $created[0]['vals_list'][0];
-    expect($vals)->toMatchArray(['partner_id' => 310, 'origin' => $reference, 'note' => 'Urgent'])
+    // La note nomme l'agent qui a demandé, avec la date et l'heure, avant sa propre note.
+    $agent = DB::table('users')->where('id', $ids['user_transit_agent'])->first();
+    expect($vals)->toMatchArray(['partner_id' => 310, 'origin' => $reference])
+        ->and($vals['note'])->toStartWith("<p>Demande SILARIS de {$agent->first_name} {$agent->last_name}, le ".now()->format('d/m/Y').' à ')->toEndWith('</p><p>Urgent</p>')
         ->and($vals['order_line'][0][2])->toMatchArray(['product_id' => 78, 'product_qty' => 1, 'price_unit' => 300000, 'analytic_distribution' => ['501' => 100]])
         ->and($vals['order_line'][0][2]['name'])->toContain($reference)->toContain('Acconage conteneur')
         ->and(odooBodies('product.product/search_read')[0]['domain'][0])->toBe(['default_code', 'in', ['ACC', 'DEBOURS']]);
