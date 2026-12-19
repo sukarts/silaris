@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
 import Link from "next/link";
-import { PR_STATUS, PurchaseRequestForm, money, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { PR_STATUS, PurchaseRequestForm, money, natureOf, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { useServiceCatalog } from "@/components/ServiceCatalog";
 import { useCan } from "@/stores/auth";
 
 const QUOTE_STATUS: Record<string, string> = { draft: "brouillon", sent: "envoyé", accepted: "accepté", rejected: "refusé", expired: "expiré" };
@@ -17,6 +18,7 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
   const canDelete = useCan("purchase_requests.delete");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const catalog = useServiceCatalog();
 
   const key = ["purchase-requests", shipmentId];
   const { data } = useQuery({
@@ -68,6 +70,13 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
         </p>
       )}
 
+      {data && data.quote === null && (
+        <p className="border-b border-line px-4 py-2 text-[12px] text-ink-2">
+          Dossier repris d&apos;Odoo, sans cotation SILARIS
+          <span className="text-ink-3"> · la nature du débours se choisit au catalogue, le montant est libre, les pièces PDF restent obligatoires.</span>
+        </p>
+      )}
+
       {(data?.quote_lines.length ?? 0) > 0 && (
         <table className="w-full border-b border-line text-[12px]">
           <thead>
@@ -98,7 +107,7 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
 
       {open && canCreate && data && (
         <div className="border-b border-line bg-paper/40 p-4">
-          <PurchaseRequestForm shipmentId={shipmentId} quoteLines={data.quote_lines} onSaved={() => { setOpen(false); invalidate(); }} />
+          <PurchaseRequestForm shipmentId={shipmentId} quoteLines={data.quote_lines} quoted={data.quote !== null} onSaved={() => { setOpen(false); invalidate(); }} />
         </div>
       )}
 
@@ -120,11 +129,12 @@ export function PurchaseRequestsCard({ shipmentId }: { shipmentId: string }) {
             {(data?.data.length ?? 0) === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-ink-3">Aucune demande d&apos;achat.</td></tr>}
             {data?.data.map((r) => {
               const [label, tone] = PR_STATUS[r.status] ?? PR_STATUS.draft!;
+              const nature = natureOf(r, catalog.items);
               return (
                 <tr key={r.id} className="border-b border-line last:border-0">
                   <td className="px-4 py-2">
                     {r.label}
-                    {r.quote_line && <span className="ml-1.5 text-[11px] text-ink-3">· {r.quote_line.description}</span>}
+                    {nature && <span className="ml-1.5 text-[11px] text-ink-3">· {nature}</span>}
                   </td>
                   <td className="px-4 py-2 text-ink-2">{r.supplier?.name ?? "—"}</td>
                   <td className="mono px-4 py-2 text-right font-semibold">{money(Number(r.amount), r.currency_code)}</td>

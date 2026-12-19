@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
 import { Field, buttonPrimary, buttonSecondary, inputClass } from "@/components/Field";
+import { DossierPicker } from "@/components/DossierPicker";
 import { PlaceCombobox } from "@/components/PlaceCombobox";
 import { useCan } from "@/stores/auth";
 
@@ -25,11 +26,6 @@ interface Booking {
     vessel?: { name?: string | null } | null;
   } | null;
   shipment?: { id: string; reference: string } | null;
-}
-
-interface ShipmentOption {
-  id: string;
-  reference: string;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -58,6 +54,7 @@ export default function BookingsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [dossierText, setDossierText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -68,15 +65,6 @@ export default function BookingsPage() {
       });
       return response as { data: Booking[] };
     },
-  });
-
-  const { data: shipments } = useQuery({
-    queryKey: ["shipments", "options"],
-    queryFn: async () => {
-      const { data: response } = await rawApi.GET("/v1/shipments", { params: { query: { per_page: 50 } } });
-      return response as { data: ShipmentOption[] };
-    },
-    enabled: canCreate && showForm,
   });
 
   const create = useMutation({
@@ -97,6 +85,7 @@ export default function BookingsPage() {
     onSuccess: () => {
       setShowForm(false);
       setForm(emptyForm);
+      setDossierText("");
       setError(null);
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
@@ -152,12 +141,9 @@ export default function BookingsPage() {
           className="grid gap-4 rounded-xl border border-line bg-surface p-5 shadow-sm md:grid-cols-6"
         >
           <Field label="Dossier" className="md:col-span-2">
-            <select required value={form.shipment_id} onChange={(e) => setForm({ ...form, shipment_id: e.target.value })} className={inputClass}>
-              <option value="">— Sélectionner —</option>
-              {shipments?.data.map((shipment) => (
-                <option key={shipment.id} value={shipment.id}>{shipment.reference}</option>
-              ))}
-            </select>
+            <DossierPicker required value={dossierText} enabled={canCreate && showForm}
+              onChange={(text) => { setDossierText(text); setForm((f) => ({ ...f, shipment_id: "" })); }}
+              onPick={(d) => setForm((f) => ({ ...f, shipment_id: d.id }))} />
           </Field>
           <Field label="Compagnie" className="md:col-span-2">
             <PlaceCombobox

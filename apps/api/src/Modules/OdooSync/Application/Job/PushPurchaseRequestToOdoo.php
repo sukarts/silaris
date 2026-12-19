@@ -137,9 +137,10 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
             ?? $client->call('account.analytic.account', 'search', ['domain' => [['name', '=', $reference]], 'limit' => 1])[0]
             ?? throw new OdooRequestFailed("Le dossier {$reference} n'a pas de compte analytique Odoo.");
 
-        // Article de la nature du débours : sa référence Odoo est le code SILARIS de la ligne cotée (module saha_achats,
-        // un article par compte 4711xx) ; à défaut l'article de repli, compte « autres frais ».
-        $nature = (string) ($request->quoteLine->service_code ?? '');
+        // Article de la nature du débours : sa référence Odoo est le code SILARIS de la ligne cotée, ou celui choisi au
+        // catalogue sur un dossier repris sans cotation (module saha_achats, un article par compte 4711xx) ; à défaut
+        // l'article de repli, compte « autres frais ».
+        $nature = (string) ($request->quote_line_id === null ? $request->service_code : $request->quoteLine->service_code);
         $fallback = (string) (self::config($this->tenantId)['purchase_product_code'] ?? self::PRODUCT_CODE);
         $products = collect((array) $client->call('product.product', 'search_read', [
             'domain' => [['default_code', 'in', array_values(array_unique(array_filter([$nature, $fallback])))], ['purchase_ok', '=', true]],

@@ -2,10 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
+import { DossierPicker } from "@/components/DossierPicker";
 import { buttonPrimary, inputClass } from "@/components/Field";
-import { PR_STATUS, PurchaseRequestForm, money, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { PR_STATUS, PurchaseRequestForm, money, natureOf, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { useServiceCatalog } from "@/components/ServiceCatalog";
 import { useCan } from "@/stores/auth";
 
 const FILTERS: [string, string][] = [["", "Toutes"], ["draft", "Brouillons"], ["submitted", "Soumises"], ["in_approval", "En approbation"], ["approved", "Validées"], ["refused", "Refusées"]];
@@ -20,8 +22,9 @@ export default function PurchaseRequestsPage() {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [dossierSearch, setDossierSearch] = useState("");
-  const deferredSearch = useDeferredValue(dossierSearch.trim());
+  const [dossierId, setDossierId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const catalog = useServiceCatalog();
 
   const { data, isLoading } = useQuery({
     queryKey: ["purchase-requests", "all", status, search],
@@ -32,26 +35,12 @@ export default function PurchaseRequestsPage() {
       return (r as { data: PurchaseRequest[] }).data;
     },
   });
-  // Recherche côté serveur (référence ou client) : la liste complète dépasse une page.
-  const { data: shipments } = useQuery({
-    queryKey: ["shipments", "picker", deferredSearch],
-    enabled: canCreate && open,
-    placeholderData: (previous) => previous,
-    queryFn: async () => {
-      const { data: r } = await rawApi.GET("/v1/shipments", {
-        params: { query: { per_page: 100, sort: "-reference", ...(deferredSearch ? { "filter[search]": deferredSearch } : {}) } },
-      });
-      return (r as { data: { id: string; reference: string; client: { name: string | null } | null }[] }).data;
-    },
-  });
-  // Dérivé du texte saisi et des résultats : une référence complète sélectionne le dossier, même si les résultats arrivent après la frappe.
-  const dossierId = (shipments ?? []).find((s) => s.reference.toLowerCase() === dossierSearch.trim().toLowerCase())?.id ?? "";
   const { data: dossier } = useQuery({
     queryKey: ["purchase-requests", dossierId],
     enabled: dossierId !== "",
     queryFn: async () => {
       const { data: r } = await rawApi.GET(`/v1/shipments/${dossierId}/purchase-requests`);
-      return r as { data: PurchaseRequest[]; quote_lines: QuoteLineBudget[] };
+      return r as { data: PurchaseRequest[]; quote_lines: QuoteLineBudget[]; quote: DossierQuote | null };
     },
   });
 
@@ -85,15 +74,12 @@ export default function PurchaseRequestsPage() {
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-sm">
           <div>
             <label className="text-[10px] uppercase tracking-wider text-ink-3">Dossier</label>
-            <input list="dossier-picker" value={dossierSearch} onChange={(e) => setDossierSearch(e.target.value)} placeholder="Référence ou client…"
-              autoComplete="off" className={`${inputClass} mono mt-1 max-w-sm`} />
-            <datalist id="dossier-picker">
-              {(shipments ?? []).map((s) => <option key={s.id} value={s.reference}>{s.client?.name ?? ""}</option>)}
-            </datalist>
+            <DossierPicker value={dossierSearch} onChange={(text) => { setDossierSearch(text); setDossierId(""); }} onPick={(d) => setDossierId(d.id)}
+              enabled={canCreate && open} className="mt-1 max-w-sm" />
           </div>
           {dossierId && dossier
-            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} onSaved={() => { setOpen(false); setDossierSearch(""); invalidate(); }} />
-            : <p className="text-[13px] text-ink-3">Tapez la référence ou le client, puis choisissez le dossier : la demande vise une ligne de sa cotation acceptée.</p>}
+            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} quoted={dossier.quote !== null} onSaved={() => { setOpen(false); setDossierSearch(""); setDossierId(""); invalidate(); }} />
+            : <p className="text-[13px] text-ink-3">Tapez la référence ou le client, puis choisissez le dossier : la demande vise une ligne de sa cotation acceptée, ou une nature du catalogue si le dossier est repris sans cotation.</p>}
         </div>
       )}
 
@@ -130,6 +116,7 @@ export default function PurchaseRequestsPage() {
             {!isLoading && (data?.length ?? 0) === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-3">Aucune demande d&apos;achat.</td></tr>}
             {data?.map((r) => {
               const [label, tone] = PR_STATUS[r.status] ?? PR_STATUS.draft!;
+              const nature = natureOf(r, catalog.items);
               return (
                 <tr key={r.id} className="border-b border-line last:border-0 hover:bg-sea/5">
                   <td className="mono px-4 py-2.5">
@@ -137,7 +124,7 @@ export default function PurchaseRequestsPage() {
                   </td>
                   <td className="px-4 py-2.5">
                     {r.label}
-                    {r.quote_line && <span className="ml-1.5 text-[11px] text-ink-3">· {r.quote_line.description}</span>}
+                    {nature && <span className="ml-1.5 text-[11px] text-ink-3">· {nature}</span>}
                   </td>
                   <td className="px-4 py-2.5 text-ink-2">{r.supplier?.name ?? "—"}</td>
                   <td className="mono px-4 py-2.5 text-right font-semibold">{money(Number(r.amount), r.currency_code)}</td>

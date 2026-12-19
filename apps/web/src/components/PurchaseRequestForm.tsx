@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
 import { buttonPrimary, buttonSecondary, inputClass } from "@/components/Field";
+import { ServiceCatalogDatalist, useServiceCatalog, type CatalogItem } from "@/components/ServiceCatalog";
 import { useAuth } from "@/stores/auth";
 
 export interface QuoteLineBudget {
@@ -35,6 +36,7 @@ export interface PurchaseRequest {
   supplier: { id: string; code: string; name: string } | null;
   shipment: { id: string; reference: string } | null;
   quote_line: { id: string; service_code: string; description: string } | null;
+  service_code: string | null;
   proofs: { id: string; title: string }[];
 }
 
@@ -47,14 +49,23 @@ export const PR_STATUS: Record<string, [string, string]> = {
 };
 export const money = (n: number, cur = "XOF") => `${new Intl.NumberFormat("fr-FR").format(Math.round(n))} ${cur}`;
 
+/** Nature d'une demande : sa ligne cotée, sinon son poste du catalogue (dossier repris sans cotation). */
+export function natureOf(r: PurchaseRequest, items: CatalogItem[]): string | null {
+  return r.quote_line?.description ?? items.find((i) => i.code === r.service_code)?.label ?? r.service_code;
+}
+
 /**
  * Demande d'achat sur une ligne cotée du dossier (D15), pièces PDF obligatoires (D14).
  * Les pièces partent d'abord dans les documents du dossier, puis la demande se crée,
  * les rattache et, au choix, se soumet : rien n'est créé si une pièce ne passe pas.
+ * Un dossier repris d'Odoo sans cotation SILARIS (`quoted` faux) prend la nature du débours au
+ * catalogue des prestations, montant libre.
  */
-export function PurchaseRequestForm({ shipmentId, quoteLines, onSaved }: { shipmentId: string; quoteLines: QuoteLineBudget[]; onSaved: () => void }) {
+export function PurchaseRequestForm({ shipmentId, quoteLines, quoted, onSaved }: { shipmentId: string; quoteLines: QuoteLineBudget[]; quoted: boolean; onSaved: () => void }) {
   const eligible = quoteLines.filter((l) => l.quoted_cost !== null);
-  const [form, setForm] = useState({ quote_line_id: eligible[0]?.id ?? "", supplier_id: "", label: "", amount: "", note: "" });
+  const [form, setForm] = useState({ quote_line_id: eligible[0]?.id ?? "", nature: "", supplier_id: "", label: "", amount: "", note: "" });
+  const catalog = useServiceCatalog();
+  const natureCode = catalog.resolve(form.nature)?.code;
   const [error, setError] = useState<string | null>(null);
   const filesRef = useRef<HTMLInputElement>(null);
 
@@ -93,7 +104,8 @@ export function PurchaseRequestForm({ shipmentId, quoteLines, onSaved }: { shipm
 
       const { data, error: problem } = await rawApi.POST(`/v1/shipments/${shipmentId}/purchase-requests`, {
         body: {
-          quote_line_id: form.quote_line_id,
+          quote_line_id: quoted ? form.quote_line_id : null,
+          service_code: quoted ? null : natureCode ?? null,
           supplier_id: form.supplier_id,
           label: form.label,
           amount: Number(form.amount) || 0,
@@ -113,7 +125,7 @@ export function PurchaseRequestForm({ shipmentId, quoteLines, onSaved }: { shipm
       }
     },
     onSuccess: () => {
-      setForm({ quote_line_id: eligible[0]?.id ?? "", supplier_id: "", label: "", amount: "", note: "" });
+      setForm({ quote_line_id: eligible[0]?.id ?? "", nature: "", supplier_id: "", label: "", amount: "", note: "" });
       if (filesRef.current) filesRef.current.value = "";
       setError(null);
       onSaved();
@@ -121,25 +133,33 @@ export function PurchaseRequestForm({ shipmentId, quoteLines, onSaved }: { shipm
     onError: (problem) => setError(problemMessage(problem)),
   });
 
-  if (eligible.length === 0) {
+  if (quoted && eligible.length === 0) {
     return <p className="text-[13px] text-ink-3">Aucune ligne cotée avec un coût d&apos;achat sur ce dossier : actualisez la cotation (avenant) avant de demander un achat.</p>;
   }
 
-  const ready = form.quote_line_id !== "" && form.supplier_id !== "" && form.label.trim() !== "" && Number(form.amount) > 0;
+  const ready = (quoted ? form.quote_line_id !== "" : natureCode !== undefined) && form.supplier_id !== "" && form.label.trim() !== "" && Number(form.amount) > 0;
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(false); }} className="flex flex-col gap-3">
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wider text-ink-3">
-          Ligne cotée
-          <select value={form.quote_line_id} onChange={(e) => setForm({ ...form, quote_line_id: e.target.value })} className={inputClass}>
-            {eligible.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.description} — reste {money(l.remaining ?? 0, l.currency_code)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {quoted ? (
+          <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wider text-ink-3">
+            Ligne cotée
+            <select value={form.quote_line_id} onChange={(e) => setForm({ ...form, quote_line_id: e.target.value })} className={inputClass}>
+              {eligible.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.description} — reste {money(l.remaining ?? 0, l.currency_code)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wider text-ink-3">
+            Nature du débours
+            <input required list="service-catalog" value={form.nature} onChange={(e) => setForm({ ...form, nature: e.target.value })} className={inputClass} placeholder="Acconage, surestaries, droits et taxes…" autoComplete="off" />
+            <ServiceCatalogDatalist items={catalog.items} />
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wider text-ink-3">
           Fournisseur
           <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className={inputClass}>
@@ -164,6 +184,9 @@ export function PurchaseRequestForm({ shipmentId, quoteLines, onSaved }: { shipm
           <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} placeholder="Précision pour le responsable financier" />
         </label>
       </div>
+      {!quoted && (
+        <p className="text-[12px] text-ink-3">Dossier repris sans cotation SILARIS : nature au catalogue, montant libre ; les pièces PDF restent obligatoires.</p>
+      )}
       {line && line.remaining !== null && Number(form.amount) > line.remaining && (
         <p className="rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
           Dépasse le reste disponible sur « {line.description} » ({money(line.remaining, line.currency_code)}). Si ce frais dépasse la cotation, actualisez-la par un avenant.
