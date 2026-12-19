@@ -152,7 +152,7 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
         return [
             'partner_id' => (int) $supplierId,
             'origin' => $reference,
-            'notes' => $request->note !== null ? e((string) $request->note) : false,
+            'note' => $request->note !== null ? e((string) $request->note) : false,
             'order_line' => [[0, 0, [
                 'product_id' => (int) $productId,
                 'name' => "{$reference} — {$request->label}",
