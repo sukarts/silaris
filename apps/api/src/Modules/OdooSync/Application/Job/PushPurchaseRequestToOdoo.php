@@ -23,7 +23,7 @@ use Throwable;
 
 /**
  * Étape 29, D4/D14 — une demande d'achat soumise devient une demande de prix Odoo (purchase.order) :
- * fournisseur, une ligne article « Débours dossier » au montant HT, analytique du dossier, origine =
+ * fournisseur, une ligne sur l'article de la nature du débours au montant HT, analytique du dossier, origine =
  * référence du dossier, pièces PDF jointes. Odoo la valide ensuite (double approbation, module
  * saha_achats) ; son état redescend par PurchaseOrdersFromOdoo.
  */
@@ -35,7 +35,7 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
 
     public const MODEL = 'purchase.order';
 
-    /** Référence de l'article Odoo porteur des débours ; entity_config.purchase_product_code la remplace. */
+    /** Article de repli quand aucun article ne porte le code de la ligne cotée ; entity_config.purchase_product_code le remplace. */
     private const PRODUCT_CODE = 'DEBOURS';
 
     public int $tries = 3;
@@ -87,7 +87,7 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
         $start = hrtime(true);
 
         try {
-            $request = PurchaseRequestModel::with(['supplier:id,name,odoo_id', 'shipment:id,reference', 'proofs.versions'])->findOrFail($this->purchaseRequestId);
+            $request = PurchaseRequestModel::with(['supplier:id,name,odoo_id', 'shipment:id,reference', 'quoteLine:id,service_code', 'proofs.versions'])->findOrFail($this->purchaseRequestId);
             if ($request->status === 'draft' || $request->status === 'refused') {
                 return;
             }
@@ -137,9 +137,17 @@ final class PushPurchaseRequestToOdoo implements ShouldBeUniqueUntilProcessing, 
             ?? $client->call('account.analytic.account', 'search', ['domain' => [['name', '=', $reference]], 'limit' => 1])[0]
             ?? throw new OdooRequestFailed("Le dossier {$reference} n'a pas de compte analytique Odoo.");
 
-        $code = (string) (self::config($this->tenantId)['purchase_product_code'] ?? self::PRODUCT_CODE);
-        $productId = $client->call('product.product', 'search', ['domain' => [['default_code', '=', $code]], 'limit' => 1])[0]
-            ?? throw new OdooRequestFailed("Article « {$code} » absent d'Odoo : installez le module saha_achats.");
+        // Article de la nature du débours : sa référence Odoo est le code SILARIS de la ligne cotée (module saha_achats,
+        // un article par compte 4711xx) ; à défaut l'article de repli, compte « autres frais ».
+        $nature = (string) ($request->quoteLine->service_code ?? '');
+        $fallback = (string) (self::config($this->tenantId)['purchase_product_code'] ?? self::PRODUCT_CODE);
+        $products = collect((array) $client->call('product.product', 'search_read', [
+            'domain' => [['default_code', 'in', array_values(array_unique(array_filter([$nature, $fallback])))], ['purchase_ok', '=', true]],
+            'fields' => ['default_code'], 'limit' => 2,
+        ]));
+        $productId = $products->firstWhere('default_code', $nature)['id']
+            ?? $products->firstWhere('default_code', $fallback)['id']
+            ?? throw new OdooRequestFailed("Article « {$fallback} » absent d'Odoo : installez le module saha_achats.");
 
         return [
             'partner_id' => (int) $supplierId,

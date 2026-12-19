@@ -74,7 +74,8 @@ it('soumettre crée le bon de commande Odoo avec ses pièces, puis son état et 
 
     $order = ['id' => 9001, 'name' => 'P00042', 'state' => 'draft', 'saha_motif_refus' => false];
     Http::fake([
-        'saha.odoo.com/json/2/product.product/search' => Http::response([77]),
+        // L'article de la nature (code SILARIS de la ligne cotée) prime sur l'article de repli.
+        'saha.odoo.com/json/2/product.product/search_read' => Http::response([['id' => 77, 'default_code' => 'DEBOURS'], ['id' => 78, 'default_code' => 'ACC']]),
         'saha.odoo.com/json/2/purchase.order/create' => Http::response([9001]),
         'saha.odoo.com/json/2/purchase.order/read' => function () use (&$order) {
             return Http::response([$order]);
@@ -99,9 +100,9 @@ it('soumettre crée le bon de commande Odoo avec ses pièces, puis son état et 
     expect($created)->toHaveCount(1);
     $vals = $created[0]['vals_list'][0];
     expect($vals)->toMatchArray(['partner_id' => 310, 'origin' => $reference, 'notes' => 'Urgent'])
-        ->and($vals['order_line'][0][2])->toMatchArray(['product_id' => 77, 'product_qty' => 1, 'price_unit' => 300000, 'analytic_distribution' => ['501' => 100]])
+        ->and($vals['order_line'][0][2])->toMatchArray(['product_id' => 78, 'product_qty' => 1, 'price_unit' => 300000, 'analytic_distribution' => ['501' => 100]])
         ->and($vals['order_line'][0][2]['name'])->toContain($reference)->toContain('Acconage conteneur')
-        ->and(odooBodies('product.product/search')[0]['domain'])->toBe([['default_code', '=', 'DEBOURS']]);
+        ->and(odooBodies('product.product/search_read')[0]['domain'][0])->toBe(['default_code', 'in', ['ACC', 'DEBOURS']]);
     $attachment = odooBodies('ir.attachment/create')[0]['vals_list'][0];
     expect($attachment)->toMatchArray(['res_model' => 'purchase.order', 'res_id' => 9001, 'name' => 'proforma.pdf', 'mimetype' => 'application/pdf'])
         ->and(base64_decode((string) $attachment['datas'], true))->toStartWith('%PDF-1.4');
@@ -177,7 +178,8 @@ it('odoo:sync relance un envoi perdu et relit les états ; l interrupteur se pil
     $pending = seedSubmittedRequest($ids, $d, 9010);
     Http::fake([
         'saha.odoo.com/json/2/res.users/context_get' => Http::response(['uid' => 12, 'lang' => 'fr_FR']),
-        'saha.odoo.com/json/2/product.product/search' => Http::response([77]),
+        // Pas d'article pour cette nature : repli sur DEBOURS.
+        'saha.odoo.com/json/2/product.product/search_read' => Http::response([['id' => 77, 'default_code' => 'DEBOURS']]),
         'saha.odoo.com/json/2/purchase.order/create' => Http::response([9003]),
         'saha.odoo.com/json/2/purchase.order/read' => function ($request) {
             $ids = $request->data()['ids'];
@@ -190,6 +192,7 @@ it('odoo:sync relance un envoi perdu et relit les états ; l interrupteur se pil
     $this->artisan('odoo:sync')->assertSuccessful()->expectsOutputToContain("demandes d'achat : 1 état(s) mis à jour, 1 envoi(s) relancé(s)");
     $row = DB::table('purchase_requests')->where('id', $lost)->first();
     expect((int) $row->odoo_id)->toBe(9003)->and($row->odoo_name)->toBe('P009003')->and($row->status)->toBe('submitted');
+    expect(odooBodies('purchase.order/create')[0]['vals_list'][0]['order_line'][0][2]['product_id'])->toBe(77);
     expect(DB::table('purchase_requests')->where('id', $pending)->value('status'))->toBe('in_approval');
     expect(odooBodies('ir.attachment/create'))->toBeEmpty();
 
