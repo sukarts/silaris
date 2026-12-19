@@ -14,9 +14,14 @@ final class PurchaseRequestInvalid extends DomainException
         parent::__construct($message);
     }
 
-    public static function noQuote(): self
+    public static function natureRequired(): self
     {
-        return new self('Le dossier n\'a pas de cotation acceptée : aucune demande d\'achat possible.', 'purchase_requests.no_quote');
+        return new self('Dossier repris sans cotation SILARIS : indiquez la nature du débours au catalogue des prestations.', 'purchase_requests.nature_required');
+    }
+
+    public static function lineRequired(): self
+    {
+        return new self('Le dossier a une cotation acceptée : la demande vise une de ses lignes ; un frais imprévu passe par un avenant.', 'purchase_requests.line_required');
     }
 
     public static function lineOutsideDossier(): self

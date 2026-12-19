@@ -69,13 +69,15 @@ class PurchaseRequestController
     {
         $shipment = ShipmentModel::findOrFail($shipmentId);
         $data = $this->validatePayload($request);
-        $line = $this->guard->assert($shipmentId, $data['quote_line_id'], (float) $data['amount']);
+        $nature = $this->guard->assert($shipmentId, $data['quote_line_id'] ?? null, $data['service_code'] ?? null, (float) $data['amount']);
 
         $purchaseRequest = PurchaseRequestModel::create([
             ...$data,
+            'quote_line_id' => $nature->quote_line_id,
+            'service_code' => $nature->service_code,
             'shipment_id' => $shipmentId,
             'company_id' => $shipment->company_id,
-            'currency_code' => $line->currency_code,
+            'currency_code' => $nature->currency_code,
             'created_by' => $request->user()?->id,
         ]);
 
@@ -87,13 +89,14 @@ class PurchaseRequestController
     {
         $purchaseRequest = $this->draft($purchaseRequestId);
         $data = $this->validatePayload($request, partial: true);
-        $line = $this->guard->assert(
+        $nature = $this->guard->assert(
             $purchaseRequest->shipment_id,
             $data['quote_line_id'] ?? $purchaseRequest->quote_line_id,
+            $data['service_code'] ?? $purchaseRequest->service_code,
             (float) ($data['amount'] ?? $purchaseRequest->amount),
             $purchaseRequest->id,
         );
-        $purchaseRequest->update([...$data, 'currency_code' => $line->currency_code]);
+        $purchaseRequest->update([...$data, 'quote_line_id' => $nature->quote_line_id, 'service_code' => $nature->service_code, 'currency_code' => $nature->currency_code]);
 
         return response()->json($purchaseRequest->fresh(self::WITH));
     }
@@ -152,7 +155,7 @@ class PurchaseRequestController
         if ($purchasesToOdoo && $this->map->odooIdOf('shipment', $purchaseRequest->shipment_id) === null) {
             throw PurchaseRequestInvalid::shipmentWithoutOdoo((string) $purchaseRequest->shipment?->reference);
         }
-        $this->guard->assert($purchaseRequest->shipment_id, $purchaseRequest->quote_line_id, (float) $purchaseRequest->amount, $purchaseRequest->id);
+        $this->guard->assert($purchaseRequest->shipment_id, $purchaseRequest->quote_line_id, $purchaseRequest->service_code, (float) $purchaseRequest->amount, $purchaseRequest->id);
 
         $purchaseRequest->update(['status' => 'submitted', 'submitted_at' => now()]);
         PushPurchaseRequestToOdoo::enqueue($this->tenant->id(), $purchaseRequest->id);
@@ -180,7 +183,9 @@ class PurchaseRequestController
         return $request->validate([
             // Fournisseur, ou client aussi fournisseur (fiche unique, étape 29) ; jamais une fiche archivée.
             'supplier_id' => [$req, 'uuid', tenantExists('parties')->whereNull('archived_at')->where(fn ($q) => $q->where('type', 'supplier')->orWhere('also_supplier', true))],
-            'quote_line_id' => [$req, 'uuid'],
+            // Nature du débours : une ligne de la cotation acceptée, ou un poste du catalogue sur un dossier repris sans cotation.
+            'quote_line_id' => [$partial ? 'sometimes' : 'required_without:service_code', 'nullable', 'uuid'],
+            'service_code' => [$partial ? 'sometimes' : 'required_without:quote_line_id', 'nullable', 'string', 'max:32', Rule::exists('service_catalog', 'code')->where('is_active', true)],
             'label' => [$req, 'string', 'max:200'],
             'amount' => [$req, 'numeric', 'gt:0'],
             'note' => ['nullable', 'string', 'max:500'],

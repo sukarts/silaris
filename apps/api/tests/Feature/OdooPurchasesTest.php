@@ -221,3 +221,32 @@ it('refuse de soumettre tant que le dossier n a pas son compte analytique Odoo, 
     expect(DB::table('purchase_requests')->where('id', $request['id'])->value('status'))->toBe('draft');
     Http::assertNothingSent();
 });
+
+it('une demande sans cotation (dossier repris) part sur l article de sa nature choisie au catalogue', function (): void {
+    Http::preventStrayRequests();
+    $ids = seedCore();
+    $shipment = seedShipmentFor($ids, $ids['client'], 'IMP2025042');
+    $supplier = seedSupplier($ids, 'Abidjan Terminal', 25);
+    purchasesConnection($ids['tenant']);
+    linkShipmentToOdoo($ids['tenant'], $shipment, 320);
+    $id = (string) Str::uuid7();
+    DB::table('purchase_requests')->insert([
+        'id' => $id, 'tenant_id' => $ids['tenant'], 'company_id' => $ids['company'], 'shipment_id' => $shipment, 'supplier_id' => $supplier,
+        'quote_line_id' => null, 'service_code' => 'ACCONAGE', 'label' => 'Acconage conteneur', 'amount' => 120_000, 'currency_code' => 'XOF',
+        'status' => 'submitted', 'created_by' => $ids['user_transit_agent'], 'submitted_at' => now()->subMinutes(10), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    Http::fake([
+        'saha.odoo.com/json/2/res.users/context_get' => Http::response(['uid' => 12, 'lang' => 'fr_FR']),
+        'saha.odoo.com/json/2/product.product/search_read' => Http::response([['id' => 77, 'default_code' => 'DEBOURS'], ['id' => 91, 'default_code' => 'ACCONAGE']]),
+        'saha.odoo.com/json/2/purchase.order/create' => Http::response([9004]),
+        'saha.odoo.com/json/2/purchase.order/read' => Http::response([['id' => 9004, 'name' => 'P009004', 'state' => 'draft', 'saha_motif_refus' => false]]),
+        'saha.odoo.com/json/2/ir.attachment/search_count' => Http::response(0),
+    ]);
+
+    $this->artisan('odoo:sync')->assertSuccessful();
+
+    $line = odooBodies('purchase.order/create')[0]['vals_list'][0]['order_line'][0][2];
+    expect($line)->toMatchArray(['product_id' => 91, 'price_unit' => 120000, 'analytic_distribution' => ['320' => 100]])
+        ->and(odooBodies('product.product/search_read')[0]['domain'][0])->toBe(['default_code', 'in', ['ACCONAGE', 'DEBOURS']])
+        ->and((int) DB::table('purchase_requests')->where('id', $id)->value('odoo_id'))->toBe(9004);
+});

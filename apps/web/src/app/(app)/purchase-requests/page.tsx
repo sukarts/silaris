@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
 import { buttonPrimary, inputClass } from "@/components/Field";
-import { PR_STATUS, PurchaseRequestForm, money, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { PR_STATUS, PurchaseRequestForm, money, natureOf, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
+import { useServiceCatalog } from "@/components/ServiceCatalog";
 import { useCan } from "@/stores/auth";
 
 const FILTERS: [string, string][] = [["", "Toutes"], ["draft", "Brouillons"], ["submitted", "Soumises"], ["in_approval", "En approbation"], ["approved", "Validées"], ["refused", "Refusées"]];
@@ -22,6 +23,7 @@ export default function PurchaseRequestsPage() {
   const [dossierSearch, setDossierSearch] = useState("");
   const deferredSearch = useDeferredValue(dossierSearch.trim());
   const [error, setError] = useState<string | null>(null);
+  const catalog = useServiceCatalog();
 
   const { data, isLoading } = useQuery({
     queryKey: ["purchase-requests", "all", status, search],
@@ -51,7 +53,7 @@ export default function PurchaseRequestsPage() {
     enabled: dossierId !== "",
     queryFn: async () => {
       const { data: r } = await rawApi.GET(`/v1/shipments/${dossierId}/purchase-requests`);
-      return r as { data: PurchaseRequest[]; quote_lines: QuoteLineBudget[] };
+      return r as { data: PurchaseRequest[]; quote_lines: QuoteLineBudget[]; quote: DossierQuote | null };
     },
   });
 
@@ -92,8 +94,8 @@ export default function PurchaseRequestsPage() {
             </datalist>
           </div>
           {dossierId && dossier
-            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} onSaved={() => { setOpen(false); setDossierSearch(""); invalidate(); }} />
-            : <p className="text-[13px] text-ink-3">Tapez la référence ou le client, puis choisissez le dossier : la demande vise une ligne de sa cotation acceptée.</p>}
+            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} quoted={dossier.quote !== null} onSaved={() => { setOpen(false); setDossierSearch(""); invalidate(); }} />
+            : <p className="text-[13px] text-ink-3">Tapez la référence ou le client, puis choisissez le dossier : la demande vise une ligne de sa cotation acceptée, ou une nature du catalogue si le dossier est repris sans cotation.</p>}
         </div>
       )}
 
@@ -130,6 +132,7 @@ export default function PurchaseRequestsPage() {
             {!isLoading && (data?.length ?? 0) === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-3">Aucune demande d&apos;achat.</td></tr>}
             {data?.map((r) => {
               const [label, tone] = PR_STATUS[r.status] ?? PR_STATUS.draft!;
+              const nature = natureOf(r, catalog.items);
               return (
                 <tr key={r.id} className="border-b border-line last:border-0 hover:bg-sea/5">
                   <td className="mono px-4 py-2.5">
@@ -137,7 +140,7 @@ export default function PurchaseRequestsPage() {
                   </td>
                   <td className="px-4 py-2.5">
                     {r.label}
-                    {r.quote_line && <span className="ml-1.5 text-[11px] text-ink-3">· {r.quote_line.description}</span>}
+                    {nature && <span className="ml-1.5 text-[11px] text-ink-3">· {nature}</span>}
                   </td>
                   <td className="px-4 py-2.5 text-ink-2">{r.supplier?.name ?? "—"}</td>
                   <td className="mono px-4 py-2.5 text-right font-semibold">{money(Number(r.amount), r.currency_code)}</td>

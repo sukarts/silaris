@@ -12,7 +12,8 @@ use Silaris\Modules\Purchasing\Application\Exception\QuotedCostExceeded;
  * Garde-fou D15 — le coût coté d'une ligne (quantité × prix d'achat de la cotation acceptée du
  * dossier) est le plafond des demandes d'achat qui s'y rattachent. Les brouillons ne consomment
  * rien : seules les demandes soumises, en approbation ou validées comptent. Un frais qui dépasse
- * la cotation passe par un avenant (D16), jamais par une demande hors cotation.
+ * la cotation passe par un avenant (D16), jamais par une demande hors cotation. Un dossier repris
+ * d'Odoo sans cotation SILARIS n'a pas de plafond : sa demande porte une nature du catalogue.
  */
 final class QuotedCostGuard
 {
@@ -63,15 +64,20 @@ final class QuotedCostGuard
     }
 
     /**
-     * Vérifie que la demande tient dans le coût coté de sa ligne, et rend la ligne.
+     * Vérifie la nature de la demande et rend ce qu'elle engage : une ligne de la cotation acceptée
+     * (montant sous le coût coté restant) ou, sur un dossier repris d'Odoo sans cotation SILARIS, un
+     * poste du catalogue des prestations (montant libre, devise de la société).
      *
-     * @return object{id: string, description: string, currency_code: string}
+     * @return object{quote_line_id: string|null, service_code: string|null, description: string, currency_code: string}
      */
-    public function assert(string $shipmentId, string $quoteLineId, float $amount, ?string $excludeRequestId = null): object
+    public function assert(string $shipmentId, ?string $quoteLineId, ?string $serviceCode, float $amount, ?string $excludeRequestId = null): object
     {
         $quoteIds = $this->quoteIds($shipmentId);
         if ($quoteIds === []) {
-            throw PurchaseRequestInvalid::noQuote();
+            return $this->catalogueItem($shipmentId, $serviceCode);
+        }
+        if ($quoteLineId === null) {
+            throw PurchaseRequestInvalid::lineRequired();
         }
 
         $line = DB::table('quote_lines as l')
@@ -96,7 +102,24 @@ final class QuotedCostGuard
             throw QuotedCostExceeded::onLine((string) $line->description, $quoted, $used, $amount, (string) $line->currency_code);
         }
 
-        return $line;
+        return (object) ['quote_line_id' => (string) $line->id, 'service_code' => null, 'description' => (string) $line->description, 'currency_code' => (string) $line->currency_code];
+    }
+
+    /**
+     * Dossier sans cotation : la nature vient du catalogue, le montant est libre, la devise est celle de la société.
+     *
+     * @return object{quote_line_id: null, service_code: string, description: string, currency_code: string}
+     */
+    private function catalogueItem(string $shipmentId, ?string $serviceCode): object
+    {
+        $label = $serviceCode === null ? null
+            : DB::table('service_catalog')->where('code', $serviceCode)->where('is_active', true)->value('label');
+        if ($label === null) {
+            throw PurchaseRequestInvalid::natureRequired();
+        }
+        $currency = DB::table('shipments as s')->join('companies as c', 'c.id', '=', 's.company_id')->where('s.id', $shipmentId)->value('c.currency_code');
+
+        return (object) ['quote_line_id' => null, 'service_code' => $serviceCode, 'description' => (string) $label, 'currency_code' => (string) $currency];
     }
 
     /**
