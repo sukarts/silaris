@@ -2929,8 +2929,24 @@
         "/v1/dashboard": {
             "get": {
                 "operationId": "dashboard.show",
+                "summary": "GET /v1/dashboard?months=6 \u2014 volumes sur 3, 6, 12 ou 24 mois (6 par d\u00e9faut)",
                 "tags": [
                     "Dashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "months",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                "3",
+                                "6",
+                                "12",
+                                "24"
+                            ]
+                        }
+                    }
                 ],
                 "responses": {
                     "200": {
@@ -2949,9 +2965,14 @@
                                                 },
                                                 "import": {
                                                     "type": "integer",
+                                                    "description": "Le terrestre (mode route, r\u00e9f\u00e9rence TER) se compte \u00e0 part, quel que soit son sens.",
                                                     "minimum": 0
                                                 },
                                                 "export": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                },
+                                                "road": {
                                                     "type": "integer",
                                                     "minimum": 0
                                                 },
@@ -2970,6 +2991,7 @@
                                                 "active_shipments",
                                                 "import",
                                                 "export",
+                                                "road",
                                                 "containers_active",
                                                 "delays",
                                                 "missing_documents"
@@ -2988,12 +3010,16 @@
                                                     },
                                                     "export": {
                                                         "type": "integer"
+                                                    },
+                                                    "road": {
+                                                        "type": "integer"
                                                     }
                                                 },
                                                 "required": [
                                                     "month",
                                                     "import",
-                                                    "export"
+                                                    "export",
+                                                    "road"
                                                 ]
                                             }
                                         },
@@ -3021,6 +3047,9 @@
                                 }
                             }
                         }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"

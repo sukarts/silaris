@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Silaris\Modules\Reporting\Interface\Http\Controller;
 
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Silaris\Modules\Shared\Infrastructure\Auth\CurrentUser;
 use Silaris\Modules\Shared\Infrastructure\Tenancy\TenantContext;
@@ -20,8 +21,10 @@ class DashboardController
         private readonly CurrentUser $currentUser,
     ) {}
 
-    public function show(): JsonResponse
+    /** GET /v1/dashboard?months=6 — volumes sur 3, 6, 12 ou 24 mois (6 par défaut). */
+    public function show(Request $request): JsonResponse
     {
+        $months = (int) ($request->validate(['months' => ['sometimes', 'integer', 'in:3,6,12,24']])['months'] ?? 6);
         $tenantId = $this->tenant->id();
 
         $shipments = DB::table('v_shipments_list')
@@ -38,27 +41,35 @@ class DashboardController
         // ——— KPIs ———
         $kpis = [
             'active_shipments' => $open->count(),
-            'import' => $open->where('direction', 'import')->count(),
-            'export' => $open->where('direction', 'export')->count(),
+            // Le terrestre (mode route, référence TER) se compte à part, quel que soit son sens.
+            'import' => $open->where('mode', '!=', 'road')->where('direction', 'import')->count(),
+            'export' => $open->where('mode', '!=', 'road')->where('direction', 'export')->count(),
+            'road' => $open->where('mode', 'road')->count(),
             'containers_active' => (int) $open->sum('active_containers'),
             'delays' => $open->where('is_delayed', true)->count(),
             'missing_documents' => (int) $open->sum('missing_documents'),
         ];
 
-        // ——— Volumes 6 mois (dossiers créés, par sens) ———
-        $volumes = DB::table('shipments')
+        // ——— Volumes (dossiers créés par mois) : import, export, terrestre ; mois vides à zéro ———
+        $from = now()->startOfMonth()->subMonths($months - 1);
+        $counts = DB::table('shipments')
             ->where('tenant_id', $tenantId)
-            ->where('created_at', '>=', now()->subMonths(5)->startOfMonth())
-            ->selectRaw("to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, direction, count(*) AS cnt")
+            ->where('created_at', '>=', $from)
+            ->selectRaw("to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, CASE WHEN mode = 'road' THEN 'road' ELSE direction END AS kind, count(*) AS cnt")
             ->groupByRaw('1, 2')
-            ->orderBy('month')
             ->get()
-            ->groupBy('month')
-            ->map(fn ($rows, $month) => [
+            ->groupBy('month');
+        $volumes = [];
+        for ($i = 0; $i < $months; $i++) {
+            $month = $from->copy()->addMonths($i)->format('Y-m');
+            $rows = $counts->get($month, collect());
+            $volumes[] = [
                 'month' => $month,
-                'import' => (int) ($rows->firstWhere('direction', 'import')->cnt ?? 0),
-                'export' => (int) ($rows->firstWhere('direction', 'export')->cnt ?? 0),
-            ])->values();
+                'import' => (int) ($rows->firstWhere('kind', 'import')->cnt ?? 0),
+                'export' => (int) ($rows->firstWhere('kind', 'export')->cnt ?? 0),
+                'road' => (int) ($rows->firstWhere('kind', 'road')->cnt ?? 0),
+            ];
+        }
 
         // ——— Alertes ———
         $alerts = [];
