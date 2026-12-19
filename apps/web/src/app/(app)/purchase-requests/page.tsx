@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { problemMessage, rawApi } from "@/lib/api";
+import { DossierPicker } from "@/components/DossierPicker";
 import { buttonPrimary, inputClass } from "@/components/Field";
 import { PR_STATUS, PurchaseRequestForm, money, natureOf, type DossierQuote, type PurchaseRequest, type QuoteLineBudget } from "@/components/PurchaseRequestForm";
 import { useServiceCatalog } from "@/components/ServiceCatalog";
@@ -21,9 +22,7 @@ export default function PurchaseRequestsPage() {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [dossierSearch, setDossierSearch] = useState("");
-  const deferredSearch = useDeferredValue(dossierSearch.trim());
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerIndex, setPickerIndex] = useState(0);
+  const [dossierId, setDossierId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const catalog = useServiceCatalog();
 
@@ -36,26 +35,6 @@ export default function PurchaseRequestsPage() {
       return (r as { data: PurchaseRequest[] }).data;
     },
   });
-  // Recherche côté serveur (référence ou client) : la liste complète dépasse une page.
-  const { data: shipments } = useQuery({
-    queryKey: ["shipments", "picker", deferredSearch],
-    enabled: canCreate && open,
-    placeholderData: (previous) => previous,
-    queryFn: async () => {
-      const { data: r } = await rawApi.GET("/v1/shipments", {
-        params: { query: { per_page: 100, sort: "-reference", ...(deferredSearch ? { "filter[search]": deferredSearch } : {}) } },
-      });
-      return (r as { data: { id: string; reference: string; client: { name: string | null } | null }[] }).data;
-    },
-  });
-  // Dérivé du texte saisi et des résultats : une référence complète sélectionne le dossier, même si les résultats arrivent après la frappe.
-  const dossierId = (shipments ?? []).find((s) => s.reference.toLowerCase() === dossierSearch.trim().toLowerCase())?.id ?? "";
-  // Suggestions pendant la frappe : les résultats serveur déjà reçus, filtrés tout de suite côté client sur la référence ou le client.
-  const needle = dossierSearch.trim().toLowerCase();
-  const suggestions = (shipments ?? [])
-    .filter((s) => needle === "" || s.reference.toLowerCase().includes(needle) || (s.client?.name ?? "").toLowerCase().includes(needle))
-    .slice(0, 10);
-  const pickDossier = (reference: string) => { setDossierSearch(reference); setPickerOpen(false); };
   const { data: dossier } = useQuery({
     queryKey: ["purchase-requests", dossierId],
     enabled: dossierId !== "",
@@ -95,35 +74,11 @@ export default function PurchaseRequestsPage() {
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-sm">
           <div>
             <label className="text-[10px] uppercase tracking-wider text-ink-3">Dossier</label>
-            <div className="relative mt-1 max-w-sm">
-              <input value={dossierSearch} placeholder="Référence ou client…" autoComplete="off" className={`${inputClass} mono`}
-                onChange={(e) => { setDossierSearch(e.target.value); setPickerOpen(true); setPickerIndex(0); }}
-                onFocus={() => setPickerOpen(true)}
-                onBlur={() => setPickerOpen(false)}
-                onKeyDown={(e) => {
-                  if (!pickerOpen) return;
-                  if (e.key === "ArrowDown") { e.preventDefault(); setPickerIndex((i) => Math.min(i + 1, suggestions.length - 1)); }
-                  if (e.key === "ArrowUp") { e.preventDefault(); setPickerIndex((i) => Math.max(i - 1, 0)); }
-                  if (e.key === "Enter" && suggestions[pickerIndex]) { e.preventDefault(); pickDossier(suggestions[pickerIndex].reference); }
-                  if (e.key === "Escape") setPickerOpen(false);
-                }} />
-              {pickerOpen && dossierId === "" && suggestions.length > 0 && (
-                <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg">
-                  {suggestions.map((s, index) => (
-                    <li key={s.id}>
-                      <button type="button" onMouseDown={(e) => { e.preventDefault(); pickDossier(s.reference); }}
-                        className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-[13px] ${index === pickerIndex ? "bg-sea/10" : "hover:bg-paper"}`}>
-                        <span className="mono font-semibold text-sea">{s.reference}</span>
-                        <span className="truncate text-ink-2">{s.client?.name ?? ""}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <DossierPicker value={dossierSearch} onChange={(text) => { setDossierSearch(text); setDossierId(""); }} onPick={(d) => setDossierId(d.id)}
+              enabled={canCreate && open} className="mt-1 max-w-sm" />
           </div>
           {dossierId && dossier
-            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} quoted={dossier.quote !== null} onSaved={() => { setOpen(false); setDossierSearch(""); invalidate(); }} />
+            ? <PurchaseRequestForm shipmentId={dossierId} quoteLines={dossier.quote_lines} quoted={dossier.quote !== null} onSaved={() => { setOpen(false); setDossierSearch(""); setDossierId(""); invalidate(); }} />
             : <p className="text-[13px] text-ink-3">Tapez la référence ou le client, puis choisissez le dossier : la demande vise une ligne de sa cotation acceptée, ou une nature du catalogue si le dossier est repris sans cotation.</p>}
         </div>
       )}
